@@ -1,14 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import PasswordInput from "@/components/auth/password-input";
 import AuthShell from "@/components/auth/auth-shell";
+import { useToast } from "@/components/ui/toast";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
-function getEmailProviderUrl(email: string): string {
+function getEmailProviderUrl(email: string): string | null {
   const domain = email.split("@")[1]?.toLowerCase() ?? "";
   if (domain.includes("gmail") || domain.includes("googlemail"))
     return "https://mail.google.com";
@@ -27,7 +28,7 @@ function getEmailProviderUrl(email: string): string {
   )
     return "https://www.icloud.com/mail";
   if (domain.includes("proton")) return "https://mail.proton.me";
-  return `https://${domain}`;
+  return null; // Custom domain — resolved via /api/mail-provider
 }
 
 function MailIcon({ className = "" }: { className?: string }) {
@@ -54,16 +55,15 @@ export default function SignupPage() {
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [mailUrl, setMailUrl] = useState<string | null>(null);
   const router = useRouter();
   const supabase = createClient();
+  const { success, error: showError } = useToast();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
     setLoading(true);
 
     const { data, error } = await supabase.auth.signUp({
@@ -77,18 +77,29 @@ export default function SignupPage() {
     setLoading(false);
 
     if (error) {
-      setError(error.message);
+      showError(error.message);
     } else if (data.user) {
       if (data.session) {
         // Email confirmation disabled — go straight in
-        setToast("Account created");
+        success("Account created");
         router.push("/dashboard");
         router.refresh();
       } else {
         // Email confirmation required — show confirmation screen
         setConfirmEmail(email);
-        setToast("Account created — check your email");
-        setTimeout(() => setToast(null), 5000);
+        success("Account created — check your email");
+
+        // Resolve the right mail provider for the button
+        const known = getEmailProviderUrl(email);
+        if (known) {
+          setMailUrl(known);
+        } else {
+          const domain = email.split("@")[1];
+          fetch(`/api/mail-provider?domain=${encodeURIComponent(domain)}`)
+            .then((r) => r.json())
+            .then((d) => setMailUrl(d.url ?? `https://mail.${domain}`))
+            .catch(() => setMailUrl(`https://mail.${domain}`));
+        }
       }
     }
   }
@@ -102,24 +113,6 @@ export default function SignupPage() {
           : "Register for admin panel access"
       }
     >
-      {/* Toast */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: -16, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -16, scale: 0.96 }}
-            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed top-4 left-1/2 -translate-x-1/2 z-50
-              bg-brand-navy text-brand-off-white font-body text-sm
-              px-5 py-3 rounded-2xl shadow-lg flex items-center gap-3"
-          >
-            <span className="w-2 h-2 rounded-full bg-brand-yellow" />
-            {toast}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {confirmEmail ? (
         /* Email confirmation screen */
         <motion.div
@@ -144,12 +137,13 @@ export default function SignupPage() {
           </p>
 
           <a
-            href={getEmailProviderUrl(confirmEmail)}
+            href={mailUrl ?? "#"}
             target="_blank"
             rel="noopener noreferrer"
-            className="block w-full py-4 mt-8 bg-brand-burgundy text-brand-off-white rounded-2xl
+            className={`block w-full py-4 mt-8 bg-brand-burgundy text-brand-off-white rounded-2xl
               font-heading tracking-wide uppercase text-sm shadow-sm
-              hover:bg-brand-burgundy/90 active:scale-[0.98] transition-all"
+              hover:bg-brand-burgundy/90 active:scale-[0.98] transition-all
+              ${!mailUrl ? "opacity-50 pointer-events-none" : ""}`}
           >
             Open Mail App
           </a>
@@ -240,10 +234,6 @@ export default function SignupPage() {
                 placeholder="At least 8 characters"
               />
             </div>
-
-            {error && (
-              <p className="text-sm text-red-600 font-body">{error}</p>
-            )}
 
             <button
               type="submit"
