@@ -1,0 +1,51 @@
+{
+  "name": "tacitpadelosapp",
+  "version": "1.0.0",
+  "description": "The Tacit Padel operating system — player booking, coach operations, payments, and academy management. Built for Tacit first, designed to be modular for other clubs.",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hellotacitpadel/TacitPadelOSApp.git"
+  },
+  "keywords": [
+    "padel",
+    "booking",
+    "academy",
+    "supabase",
+    "nextjs"
+  ],
+  "author": "Tacit Padel",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/hellotacitpadel/TacitPadelOSApp/issues"
+  },
+  "homepage": "https://github.com/hellotacitpadel/TacitPadelOSApp#readme",
+  "dependencies": {
+    "@stripe/stripe-js": "^10.5.0",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
+    "next": "^14.2.35",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "stripe": "^23.2.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "autoprefixer": "^10.7.1",
+    "eslint": "^8.57.1",
+    "eslint-config-next": "^14.2.35",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^6.0.3",
+    "vercel": "^68.7.0"
+  }
+}

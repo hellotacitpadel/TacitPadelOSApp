@@ -1,0 +1,22 @@
+# Secrets — never commit real values
+.env
+.env.local
+.env.*.local
+# .env.example IS committed (template with empty placeholders)
+
+# Node
+node_modules/
+dist/
+build/
+.next/
+out/
+.cache/
+.vercel/
+next-env.d.ts
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
