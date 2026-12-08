@@ -3,6 +3,7 @@
 import { useState } from "react";
 import PasswordInput from "@/components/auth/password-input";
 import AuthShell from "@/components/auth/auth-shell";
+import { useToast } from "@/components/ui/toast";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -10,22 +11,22 @@ import Link from "next/link";
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const supabase = createClient();
+  const { success, error: showError } = useToast();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
     setLoading(true);
 
     const { error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error) {
-      setError(error.message);
+      showError(error.message);
       setLoading(false);
     } else {
+      success("Welcome back");
       router.push("/dashboard");
       router.refresh();
     }
@@ -64,10 +65,6 @@ export default function LoginPage() {
             autoComplete="current-password"
           />
         </div>
-
-        {error && (
-          <p className="text-sm text-red-600 font-body">{error}</p>
-        )}
 
         <button
           type="submit"
