@@ -27,7 +27,7 @@ export default function LoginPage() {
       setLoading(false);
     } else {
       success("Welcome back");
-      router.push("/dashboard");
+      router.push("/admin-panel/dashboard");
       router.refresh();
     }
   }
