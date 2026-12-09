@@ -1,29 +1,171 @@
+import Link from "next/link";
 import { requireRole } from "@/lib/dashboard";
 import ModulePage from "@/components/dashboard/module-page";
+import PeopleFilters from "@/components/dashboard/people-filters";
+import PeopleSections from "@/components/dashboard/people-sections";
+import PeopleDirectory from "@/components/dashboard/people-directory";
 
-function personStatusColor(status: string) {
-  switch (status) {
-    case "member":
-      return "bg-brand-green/10 text-brand-green";
-    case "inbox":
-      return "bg-brand-yellow/20 text-brand-yellow-dark";
-    case "lead":
-      return "bg-brand-navy/10 text-brand-navy";
-    case "archived":
-      return "bg-brand-grey/20 text-brand-grey";
-    default:
-      return "bg-brand-grey/20 text-brand-grey";
-  }
-}
+const PAGE_SIZE = 25;
 
-export default async function PeoplePage() {
+const ALL_STATUSES = [
+  "inbox",
+  "prospect",
+  "active",
+  "dormant",
+  "alumni",
+  "revisit",
+  "blocked",
+  "archived",
+];
+
+export default async function PeoplePage({
+  searchParams,
+}: {
+  searchParams: {
+    q?: string;
+    status?: string;
+    filter?: string;
+    type?: string;
+    level?: string;
+    interest?: string;
+    account?: string;
+    sort?: string;
+    page?: string;
+  };
+}) {
   const { supabase } = await requireRole("staff");
 
-  const { data: people } = await supabase
+  const q = (searchParams.q ?? "")
+    .replace(/[(),'";\\%_“”]/g, "")
+    .trim();
+  const status = searchParams.status ?? "";
+  const filter = searchParams.filter ?? "";
+  const type = searchParams.type ?? "";
+  const level = searchParams.level ?? "";
+  const interest = searchParams.interest ?? "";
+  const account = searchParams.account ?? "";
+  const page = Math.max(1, parseInt(searchParams.page ?? "1", 10) || 1);
+  const from = (page - 1) * PAGE_SIZE;
+  const to = from + PAGE_SIZE - 1;
+
+  const firstOfMonth = new Date();
+  firstOfMonth.setDate(1);
+  firstOfMonth.setHours(0, 0, 0, 0);
+
+  // Analytics — cheap head-only count queries
+  const [total, active, inbox, coaches, accounts, newThisMonth, ...statusCounts] =
+    await Promise.all([
+      supabase.from("people").select("*", { count: "exact", head: true }),
+      supabase
+        .from("people")
+        .select("*", { count: "exact", head: true })
+        .eq("status", "active"),
+      supabase
+        .from("people")
+        .select("*", { count: "exact", head: true })
+        .eq("status", "inbox"),
+      supabase
+        .from("people")
+        .select("*", { count: "exact", head: true })
+        .not("coach_level", "is", null),
+      supabase
+        .from("people")
+        .select("*", { count: "exact", head: true })
+        .not("auth_user_id", "is", null),
+      supabase
+        .from("people")
+        .select("*", { count: "exact", head: true })
+        .gte("created_at", firstOfMonth.toISOString()),
+      ...ALL_STATUSES.map((s) =>
+        supabase
+          .from("people")
+          .select("*", { count: "exact", head: true })
+          .eq("status", s)
+      ),
+    ]);
+
+  const breakdown = ALL_STATUSES.map((s, i) => ({
+    status: s,
+    count: statusCounts[i].count ?? 0,
+  })).filter((b) => b.count > 0);
+
+  // Filtered + paginated directory
+  let listQuery = supabase
     .from("people")
-    .select("id, first_name, last_name, email, phone, status, coach_level, auth_user_id")
-    .order("created_at", { ascending: false })
-    .limit(50);
+    .select(
+      "id, first_name, last_name, email, phone, status, coach_level, auth_user_id, person_types",
+      { count: "exact" }
+    )
+    .range(from, to);
+
+  if (status) listQuery = listQuery.eq("status", status);
+  if (filter === "coaches") listQuery = listQuery.not("coach_level", "is", null);
+  if (filter === "accounts") listQuery = listQuery.not("auth_user_id", "is", null);
+  if (filter === "new")
+    listQuery = listQuery.gte("created_at", firstOfMonth.toISOString());
+
+  // Filter-sheet params
+  if (type === "Person") listQuery = listQuery.contains("person_types", ["Person"]);
+  if (type === "AI")
+    listQuery = listQuery.overlaps("person_types", [
+      "AI: Creative", "AI: Governance", "AI: Knowledge", "AI: Leadership",
+      "AI: Operations", "AI: Panel", "AI: Persona", "AI: Risk", "AI: Sport",
+      "AI: Strategy", "AI: Systems", "AI: Team", "AI: Technology",
+    ]);
+  if (level) listQuery = listQuery.eq("coach_level", level);
+  if (interest) listQuery = listQuery.contains("interests", [interest]);
+  if (account === "yes") listQuery = listQuery.not("auth_user_id", "is", null);
+  if (account === "no") listQuery = listQuery.is("auth_user_id", null);
+
+  if (q) {
+    // Smart search: every word must match somewhere, so "abigail wilson"
+    // matches first_name+last_name; digit runs also match inside
+    // formatted phone numbers via wildcard-per-digit patterns.
+    for (const w of q.split(/\s+/).filter(Boolean)) {
+      const conds = [
+        `first_name.ilike.%${w}%`,
+        `last_name.ilike.%${w}%`,
+        `aka.ilike.%${w}%`,
+        `email.ilike.%${w}%`,
+        `phone.ilike.%${w}%`,
+      ];
+      const digits = w.replace(/\D/g, "");
+      if (digits.length >= 3 && digits.length === w.replace(/[\s+()-]/g, "").length) {
+        conds.push(`phone.ilike.%${digits.split("").join("%")}%`);
+      }
+      listQuery = listQuery.or(conds.join(","));
+    }
+  }
+
+  // Sort
+  const sort = searchParams.sort ?? "name_asc";
+  if (sort === "name_desc")
+    listQuery = listQuery.order("first_name", { ascending: false });
+  else if (sort === "newest")
+    listQuery = listQuery.order("created_at", { ascending: false });
+  else if (sort === "oldest")
+    listQuery = listQuery.order("created_at", { ascending: true });
+  else if (sort === "updated")
+    listQuery = listQuery.order("updated_at", { ascending: false });
+  else listQuery = listQuery.order("first_name", { ascending: true });
+
+  const { data: people, count } = await listQuery;
+  const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
+
+  const pageHref = (p: number) => {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (status) params.set("status", status);
+    if (filter) params.set("filter", filter);
+    if (type) params.set("type", type);
+    if (level) params.set("level", level);
+    if (interest) params.set("interest", interest);
+    if (account) params.set("account", account);
+    if (sort !== "name_asc") params.set("sort", sort);
+    if (p > 1) params.set("page", String(p));
+    const qs = params.toString();
+    return `/admin-panel/people${qs ? `?${qs}` : ""}`;
+  };
 
   return (
     <ModulePage
@@ -32,45 +174,118 @@ export default async function PeoplePage() {
       icon="people"
       emptyText="No people yet. Add your first person to build the directory."
     >
-      {people && people.length > 0 ? (
-        <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-hidden">
-          <div className="divide-y divide-brand-grey/10">
-            {people.map((person) => (
-              <div key={person.id} className="px-6 py-4 flex items-center gap-4">
-                <div className="w-10 h-10 rounded-full bg-brand-burgundy/10 flex items-center justify-center shrink-0">
-                  <span className="font-heading text-sm text-brand-burgundy">
-                    {(person.first_name?.[0] ?? "?").toUpperCase()}
-                    {(person.last_name?.[0] ?? "").toUpperCase()}
-                  </span>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-body text-brand-navy font-medium truncate">
-                    {person.first_name} {person.last_name}
-                  </p>
-                  <p className="font-body text-brand-grey text-sm truncate">
-                    {[person.email, person.phone].filter(Boolean).join(" · ") ||
-                      "No contact info"}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {!person.auth_user_id && (
-                    <span className="font-body text-xs px-2.5 py-1 rounded-full bg-brand-grey/10 text-brand-grey">
-                      no account
-                    </span>
-                  )}
-                  <span
-                    className={`font-body text-xs px-2.5 py-1 rounded-full ${personStatusColor(
-                      person.status
-                    )}`}
-                  >
-                    {person.status}
-                  </span>
-                </div>
-              </div>
-            ))}
+      <PeopleSections
+        stats={[
+          { key: "total", label: "Total", value: total.count ?? 0 },
+          { key: "active", label: "Active", value: active.count ?? 0 },
+          {
+            key: "inbox",
+            label: "Inbox",
+            value: inbox.count ?? 0,
+            sub: "needs triage",
+          },
+          { key: "coaches", label: "Coaches", value: coaches.count ?? 0 },
+          {
+            key: "accounts",
+            label: "Accounts",
+            value: accounts.count ?? 0,
+            sub: "signed up",
+          },
+          {
+            key: "new",
+            label: "New",
+            value: newThisMonth.count ?? 0,
+            sub: "this month",
+          },
+        ]}
+        breakdown={breakdown}
+        total={total.count ?? 0}
+      >
+        <PeopleFilters status={status} q={q} />
+
+        {/* Active filter indicator */}
+        {(status || filter || type || level || interest || account) && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-body text-xs text-brand-grey">
+              Filtered:
+            </span>
+            {[
+              status,
+              filter,
+              type === "AI" ? "AI personas" : "",
+              level ? level.replace(/_/g, " ") : "",
+              interest,
+              account === "yes" ? "signed up" : account === "no" ? "no account" : "",
+            ]
+              .filter(Boolean)
+              .map((f) => (
+                <span
+                  key={f}
+                  className="font-body text-xs px-2.5 py-1 rounded-full capitalize
+                    bg-brand-burgundy/10 text-brand-burgundy"
+                >
+                  {f === "new" ? "new this month" : f}
+                </span>
+              ))}
+            <Link
+              href="/admin-panel/people"
+              className="font-body text-xs text-brand-grey underline underline-offset-2
+                hover:text-brand-navy transition-colors"
+            >
+              clear
+            </Link>
+          </div>
+        )}
+
+        {/* Directory */}
+        {people && people.length > 0 ? (
+          <PeopleDirectory
+            key={[status, filter, type, level, interest, account, sort, q, page].join("|")}
+            people={people}
+            grouped={!sort || sort.startsWith("name")}
+          />
+        ) : (
+          <div className="bg-white rounded-2xl border border-brand-grey/10 py-16 text-center">
+            <p className="font-body text-brand-grey">
+              No people match{q ? ` “${q}”` : ""}
+              {status ? ` in ${status}` : ""}.
+            </p>
+          </div>
+        )}
+
+        {/* Pagination */}
+        <div className="flex items-center justify-between">
+          <p className="font-body text-xs text-brand-grey">
+            {count ?? 0} people · page {page} of {totalPages}
+          </p>
+          <div className="flex gap-2">
+            {page > 1 && (
+              <Link
+                href={pageHref(page - 1)}
+                className="flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-full
+                  bg-white border border-brand-grey/15
+                  font-body text-sm text-brand-navy
+                  hover:border-brand-burgundy/40 active:scale-95 transition-all"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+                Prev
+              </Link>
+            )}
+            {page < totalPages && (
+              <Link
+                href={pageHref(page + 1)}
+                className="flex items-center gap-1.5 px-5 py-2.5 min-h-[44px] rounded-full
+                  bg-brand-burgundy shadow-sm
+                  font-body text-sm text-brand-off-white
+                  hover:opacity-90 active:scale-95 transition-all"
+              >
+                Next
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+              </Link>
+            )}
           </div>
         </div>
-      ) : undefined}
+      </PeopleSections>
     </ModulePage>
   );
 }
