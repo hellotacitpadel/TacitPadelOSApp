@@ -9,6 +9,7 @@ export interface FilterGroup {
   key: string;
   label: string;
   options: { value: string; label: string }[];
+  multi?: boolean;
 }
 
 function Check() {
@@ -43,7 +44,12 @@ export default function FilterSheet({ groups }: { groups: FilterGroup[] }) {
   const current: Record<string, string> = Object.fromEntries(
     groups.map((g) => [g.key, searchParams.get(g.key) ?? ""])
   );
-  const activeCount = Object.values(current).filter(Boolean).length;
+  const selected = (key: string) =>
+    new Set((current[key] ?? "").split(",").filter(Boolean));
+  const activeCount = groups.reduce(
+    (n, g) => n + (g.multi ? selected(g.key).size : current[g.key] ? 1 : 0),
+    0
+  );
   const empty = Object.fromEntries(groups.map((g) => [g.key, ""]));
 
   function open() {
@@ -109,13 +115,19 @@ export default function FilterSheet({ groups }: { groups: FilterGroup[] }) {
           </p>
           <div className="rounded-2xl bg-brand-off-white/70 divide-y divide-brand-grey/10 overflow-hidden">
             {g.options.map((o) => {
-              const active = current[g.key] === o.value;
+              const sel = selected(g.key);
+              const active = g.multi ? sel.has(o.value) : current[g.key] === o.value;
               return (
                 <button
                   key={o.value}
-                  onClick={() =>
-                    apply({ ...current, [g.key]: active ? "" : o.value })
-                  }
+                  onClick={() => {
+                    if (!g.multi) {
+                      apply({ ...current, [g.key]: active ? "" : o.value });
+                      return;
+                    }
+                    if (active) sel.delete(o.value); else sel.add(o.value);
+                    apply({ ...current, [g.key]: [...sel].join(",") });
+                  }}
                   className={`w-full flex items-center justify-between px-4 py-2.5
                     font-body text-[13px] text-left transition-colors
                     ${active
@@ -125,6 +137,9 @@ export default function FilterSheet({ groups }: { groups: FilterGroup[] }) {
                 >
                   {o.label}
                   {active && <Check />}
+                  {!active && g.multi && (
+                    <span className="w-4 h-4 rounded border border-brand-grey/25 shrink-0" />
+                  )}
                 </button>
               );
             })}

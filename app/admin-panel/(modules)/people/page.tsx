@@ -4,6 +4,8 @@ import ModulePage from "@/components/dashboard/module-page";
 import PeopleFilters from "@/components/dashboard/people-filters";
 import PeopleSections from "@/components/dashboard/people-sections";
 import PeopleDirectory from "@/components/dashboard/people-directory";
+import AutoLoadMore from "@/components/dashboard/auto-load-more";
+import EventActivityList from "@/components/dashboard/event-activity";
 
 const PAGE_SIZE = 25;
 
@@ -39,14 +41,16 @@ export default async function PeoplePage({
     .replace(/[(),'";\\%_“”]/g, "")
     .trim();
   const status = searchParams.status ?? "";
+  const statuses = status.split(",").filter((s) => (ALL_STATUSES as string[]).includes(s));
   const filter = searchParams.filter ?? "";
   const type = searchParams.type ?? "";
   const level = searchParams.level ?? "";
   const interest = searchParams.interest ?? "";
   const account = searchParams.account ?? "";
+  // ?page=N means "show N pages worth" — rows accumulate for Load more
   const page = Math.max(1, parseInt(searchParams.page ?? "1", 10) || 1);
-  const from = (page - 1) * PAGE_SIZE;
-  const to = from + PAGE_SIZE - 1;
+  const from = 0;
+  const to = page * PAGE_SIZE - 1;
 
   const firstOfMonth = new Date();
   firstOfMonth.setDate(1);
@@ -98,7 +102,7 @@ export default async function PeoplePage({
     )
     .range(from, to);
 
-  if (status) listQuery = listQuery.eq("status", status);
+  if (statuses.length) listQuery = listQuery.in("status", statuses);
   if (filter === "coaches") listQuery = listQuery.not("coach_level", "is", null);
   if (filter === "accounts") listQuery = listQuery.not("auth_user_id", "is", null);
   if (filter === "new")
@@ -152,6 +156,36 @@ export default async function PeoplePage({
   const { data: people, count } = await listQuery;
   const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
 
+  // Global audit feed — latest person changes across the directory
+  const { data: auditAll } = await supabase
+    .from("person_audit")
+    .select("id, person_id, actor, action, changes, created_at")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  const auditPersonIds = [...new Set((auditAll ?? []).map((a) => a.person_id))];
+  const auditActorIds = [...new Set((auditAll ?? []).map((a) => a.actor).filter(Boolean))] as string[];
+  const [{ data: auditPeople }, { data: actorPeople }] = await Promise.all([
+    auditPersonIds.length
+      ? supabase.from("people").select("id, first_name, last_name").in("id", auditPersonIds)
+      : Promise.resolve({ data: [] }),
+    auditActorIds.length
+      ? supabase.from("people").select("auth_user_id, first_name, last_name").in("auth_user_id", auditActorIds)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const nameOf = (p: { first_name: string | null; last_name: string | null }) =>
+    [p.first_name, p.last_name].filter(Boolean).join(" ") || "Unknown";
+  const personNameById = new Map((auditPeople ?? []).map((p) => [p.id as string, nameOf(p)]));
+  const actorNameByUid = new Map(
+    (actorPeople ?? []).map((p) => [p.auth_user_id as string, nameOf(p)])
+  );
+  const updates = (auditAll ?? []).map((a) => ({
+    ...a,
+    link: personNameById.has(a.person_id)
+      ? { href: `/admin-panel/people/${a.person_id}`, title: personNameById.get(a.person_id)! }
+      : null,
+  }));
+
   const pageHref = (p: number) => {
     const params = new URLSearchParams();
     if (q) params.set("q", q);
@@ -200,8 +234,19 @@ export default async function PeoplePage({
         ]}
         breakdown={breakdown}
         total={total.count ?? 0}
+        controls={<PeopleFilters />}
+        updates={
+          updates.length > 0 ? (
+            <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-hidden">
+              <EventActivityList items={updates} actorName={actorNameByUid} />
+            </div>
+          ) : undefined
+        }
       >
-        <PeopleFilters status={status} q={q} />
+        {/* Mobile: compact controls row (desktop lives in the tabs row) */}
+        <div className="sm:hidden flex justify-end">
+          <PeopleFilters />
+        </div>
 
         {/* Active filter indicator */}
         {(status || filter || type || level || interest || account) && (
@@ -210,7 +255,7 @@ export default async function PeoplePage({
               Filtered:
             </span>
             {[
-              status,
+              ...statuses,
               filter,
               type === "AI" ? "AI personas" : "",
               level ? level.replace(/_/g, " ") : "",
@@ -253,38 +298,14 @@ export default async function PeoplePage({
           </div>
         )}
 
-        {/* Pagination */}
-        <div className="flex items-center justify-between">
-          <p className="font-body text-xs text-brand-grey">
-            {count ?? 0} people · page {page} of {totalPages}
-          </p>
-          <div className="flex gap-2">
-            {page > 1 && (
-              <Link
-                href={pageHref(page - 1)}
-                className="flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-full
-                  bg-white border border-brand-grey/15
-                  font-body text-sm text-brand-navy
-                  hover:border-brand-burgundy/40 active:scale-95 transition-all"
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
-                Prev
-              </Link>
-            )}
-            {page < totalPages && (
-              <Link
-                href={pageHref(page + 1)}
-                className="flex items-center gap-1.5 px-5 py-2.5 min-h-[44px] rounded-full
-                  bg-brand-burgundy shadow-sm
-                  font-body text-sm text-brand-off-white
-                  hover:opacity-90 active:scale-95 transition-all"
-              >
-                Next
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6"/></svg>
-              </Link>
-            )}
-          </div>
-        </div>
+        {/* Infinite scroll — sentinel prefetches the next page on approach */}
+        {page < totalPages && (
+          <AutoLoadMore
+            href={pageHref(page + 1)}
+            shown={people?.length ?? 0}
+            total={count ?? 0}
+          />
+        )}
       </PeopleSections>
     </ModulePage>
   );

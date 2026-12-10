@@ -4,6 +4,21 @@ import FilterSheet, { type FilterGroup } from "@/components/dashboard/filter-she
 
 const GROUPS: FilterGroup[] = [
   {
+    key: "status",
+    label: "Status",
+    multi: true,
+    options: [
+      { value: "inbox", label: "Inbox" },
+      { value: "prospect", label: "Prospect" },
+      { value: "active", label: "Active" },
+      { value: "dormant", label: "Dormant" },
+      { value: "alumni", label: "Alumni" },
+      { value: "revisit", label: "Revisit" },
+      { value: "blocked", label: "Blocked" },
+      { value: "archived", label: "Archived" },
+    ],
+  },
+  {
     key: "type",
     label: "Person Type",
     options: [

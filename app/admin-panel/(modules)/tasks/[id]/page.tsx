@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireRole } from "@/lib/dashboard";
 import { BackLink, Card, Row, ListRow, StatusPill } from "@/components/dashboard/detail";
 import TaskControls from "@/components/dashboard/task-controls";
+import EventActivityList from "@/components/dashboard/event-activity";
 import { notFound } from "next/navigation";
 
 const one = <T,>(v: T | T[] | null): T | null =>
@@ -49,6 +50,7 @@ export default async function TaskPage({
     { data: authors }, { data: fao }, { data: tpeople },
     { data: tevents }, { data: tareas }, { data: torgs }, { data: tsales },
     { data: subtasks },
+    { data: auditRows },
   ] = await Promise.all([
     supabase.from("task_responsible").select(`person_id, ${peopleJoin}`).eq("task_id", t.id),
     supabase.from("task_informed").select(peopleJoin).eq("task_id", t.id),
@@ -61,6 +63,7 @@ export default async function TaskPage({
     supabase.from("task_organisations").select("organisations(id, name)").eq("task_id", t.id),
     supabase.from("task_sales").select("sales(id, title)").eq("task_id", t.id),
     supabase.from("tasks").select("id, title, status").eq("parent_task_id", t.id),
+    supabase.from("task_audit").select("id, actor, action, changes, created_at").eq("task_id", t.id).order("created_at", { ascending: false }).limit(50),
   ]);
 
   type PN = { id: string; first_name: string | null; last_name: string | null };
@@ -71,6 +74,15 @@ export default async function TaskPage({
   const staff = ((staffData ?? []) as { person_id: string; name: string }[])
     .map((s) => ({ id: s.person_id, name: s.name }));
   const parent = one(t.parent as any);
+
+  const audit = auditRows ?? [];
+  const actorIds = [...new Set(audit.map((a) => a.actor).filter(Boolean))] as string[];
+  const { data: actorPeople } = actorIds.length
+    ? await supabase.from("people").select("auth_user_id, first_name, last_name").in("auth_user_id", actorIds)
+    : { data: [] };
+  const actorName = new Map(
+    (actorPeople ?? []).map((p) => [p.auth_user_id as string, full(p) ?? "Unknown"])
+  );
 
   const overdue =
     t.deadline &&
@@ -229,6 +241,12 @@ export default async function TaskPage({
           </a>
         </Row>
       </Card>
+
+      {audit.length > 0 && (
+        <Card title={`Activity (${audit.length})`}>
+          <EventActivityList items={audit} actorName={actorName} />
+        </Card>
+      )}
     </div>
   );
 }

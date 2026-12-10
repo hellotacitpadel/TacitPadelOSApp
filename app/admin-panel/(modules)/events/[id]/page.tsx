@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/dashboard";
 import { BackLink, Card, ListRow, Row, StatusPill } from "@/components/dashboard/detail";
 import NotionIcon from "@/components/dashboard/notion-icon";
+import EventActivityList from "@/components/dashboard/event-activity";
+import EventActions, { type CourtOption } from "@/components/dashboard/event-actions";
 
 const TZ = "Asia/Jakarta";
 const dateFmt = new Intl.DateTimeFormat("en-GB", {
@@ -11,6 +13,9 @@ const timeFmt = new Intl.DateTimeFormat("en-GB", {
   timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false,
 });
 const idr = (n: number) => `Rp ${(n * 1000).toLocaleString("id-ID")}`;
+const ymdFmt = new Intl.DateTimeFormat("en-CA", {
+  timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit",
+});
 const personName = (p: { first_name: string | null; last_name: string | null }) =>
   [p.first_name, p.last_name].filter(Boolean).join(" ") || "Unknown";
 
@@ -36,6 +41,10 @@ export default async function EventDetailPage({
     { data: areaLinks },
     { data: saleLinks },
     { data: taskLinks },
+    { data: auditRows },
+    { data: allCourts },
+    { data: allAreas },
+    { data: allOrgs },
   ] = await Promise.all([
     event.parent_event_id
       ? supabase.from("events").select("id, title").eq("id", event.parent_event_id).single()
@@ -47,14 +56,34 @@ export default async function EventDetailPage({
     event.published_price_list_id
       ? supabase.from("pricing").select("id, period, framework_version").eq("id", event.published_price_list_id).single()
       : Promise.resolve({ data: null }),
-    supabase.from("event_coaches").select("people(id, first_name, last_name)").eq("event_id", event.id),
+    supabase.from("event_coaches").select("people(id, first_name, last_name, coach_level)").eq("event_id", event.id),
     supabase.from("event_students").select("people(id, first_name, last_name)").eq("event_id", event.id),
     supabase.from("event_people").select("people(id, first_name, last_name)").eq("event_id", event.id),
     supabase.from("event_organisations").select("organisations(id, name)").eq("event_id", event.id),
     supabase.from("event_areas").select("areas(id, name)").eq("event_id", event.id),
     supabase.from("sales_events").select("sales(id, title, sale_ref, status, final_charged_price_idr)").eq("event_id", event.id),
     supabase.from("task_events").select("tasks(id, title, status, deadline, priority)").eq("event_id", event.id),
+    supabase.from("event_audit").select("id, actor, action, changes, created_at").eq("event_id", event.id).order("created_at", { ascending: false }).limit(50),
+    supabase.from("courts").select("id, name, clubs(acronym)").order("name"),
+    supabase.from("areas").select("id, name").order("name"),
+    supabase.from("organisations").select("id, name").order("name"),
   ]);
+
+  const courtOptions: CourtOption[] = (allCourts ?? []).map((c) => ({
+    id: c.id,
+    name: c.name,
+    club_acronym:
+      (Array.isArray(c.clubs) ? c.clubs[0]?.acronym : (c.clubs as { acronym: string } | null)?.acronym) ?? "",
+  }));
+
+  const audit = auditRows ?? [];
+  const actorIds = [...new Set(audit.map((a) => a.actor).filter(Boolean))] as string[];
+  const { data: actorPeople } = actorIds.length
+    ? await supabase.from("people").select("auth_user_id, first_name, last_name").in("auth_user_id", actorIds)
+    : { data: [] };
+  const actorName = new Map(
+    (actorPeople ?? []).map((p) => [p.auth_user_id as string, personName(p)])
+  );
 
   const rel = <T extends { id: string }>(links: { [k: string]: T[] | T | null }[] | null, key: string) =>
     (links ?? []).flatMap((l) => {
@@ -62,7 +91,7 @@ export default async function EventDetailPage({
       return Array.isArray(v) ? v : v ? [v] : [];
     });
 
-  const coaches = rel<{ id: string; first_name: string | null; last_name: string | null }>(coachLinks, "people");
+  const coaches = rel<{ id: string; first_name: string | null; last_name: string | null; coach_level: string | null }>(coachLinks, "people");
   const students = rel<{ id: string; first_name: string | null; last_name: string | null }>(studentLinks, "people");
   const people = rel<{ id: string; first_name: string | null; last_name: string | null }>(peopleLinks, "people");
   const orgs = rel<{ id: string; name: string }>(orgLinks, "organisations");
@@ -88,6 +117,27 @@ export default async function EventDetailPage({
               {event.product_code}
             </span>
           )}
+          <span className="ml-auto">
+            <EventActions
+              eventId={event.id}
+              title={event.title}
+              status={event.status}
+              date={event.scheduled_start ? ymdFmt.format(new Date(event.scheduled_start)) : ""}
+              startTime={event.scheduled_start ? timeFmt.format(new Date(event.scheduled_start)) : ""}
+              endTime={event.scheduled_end ? timeFmt.format(new Date(event.scheduled_end)) : ""}
+              courtId={event.court_id}
+              capacity={event.capacity ?? 0}
+              courts={courtOptions}
+              hasChildren={(children?.length ?? 0) > 0}
+              eventType={event.event_type}
+              initialCoaches={coaches}
+              initialStudents={students.map((s) => ({ ...s, coach_level: null }))}
+              areas={allAreas ?? []}
+              initialAreaIds={areas.map((a) => a.id)}
+              organisations={allOrgs ?? []}
+              initialOrgIds={orgs.map((o) => o.id)}
+            />
+          </span>
         </div>
         {parent && (
           <ListRow
@@ -252,6 +302,12 @@ export default async function EventDetailPage({
               right={<StatusPill status={t.status} />}
             />
           ))}
+        </Card>
+      )}
+      {/* Audit activity — Notion "Updates" equivalent */}
+      {audit.length > 0 && (
+        <Card title={`Activity (${audit.length})`}>
+          <EventActivityList items={audit} actorName={actorName} />
         </Card>
       )}
     </div>

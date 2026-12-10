@@ -34,13 +34,16 @@ export default function NotionIcon({
   color,
   size = 15,
   className = "",
+  chip = false,
 }: {
   name: string | null;
   color: string | null;
   size?: number;
   className?: string;
+  chip?: boolean;
 }) {
   if (!name) return null;
+  const hex = notionColors[color ?? ""] ?? notionColors.default;
 
   // Emoji or external/file URL stored in icon_name — render as text
   if (!/^[a-z0-9-]+$/i.test(name) || !notionPaths[name]) {
@@ -54,14 +57,13 @@ export default function NotionIcon({
     return null;
   }
 
-  return (
+  const svg = (
     <svg
-      className={className}
       width={size}
       height={size}
       viewBox="0 0 24 24"
       fill="none"
-      stroke={notionColors[color ?? ""] ?? notionColors.default}
+      stroke={hex}
       strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -69,4 +71,16 @@ export default function NotionIcon({
       <path d={notionPaths[name]} />
     </svg>
   );
+
+  if (chip) {
+    return (
+      <span
+        className={`inline-flex items-center justify-center rounded-[5px] shrink-0 ${className}`}
+        style={{ width: size + 8, height: size + 8, backgroundColor: `${hex}22` }}
+      >
+        {svg}
+      </span>
+    );
+  }
+  return <span className={`inline-flex ${className}`}>{svg}</span>;
 }

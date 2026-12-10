@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/dashboard";
 import { BackLink, Card, ListRow, Row, StatusPill } from "@/components/dashboard/detail";
+import EventActivityList from "@/components/dashboard/event-activity";
 
 const TZ = "Asia/Jakarta";
 const dateFmt = new Intl.DateTimeFormat("en-GB", {
@@ -30,7 +31,7 @@ export default async function PersonDetailPage({
     { data: saleStudentLinks }, { data: salePersonLinks }, { data: saleCoachLinks }, { data: saleVerifiedLinks },
     { data: ledgerPeopleLinks }, { data: ledgerOwnedLinks }, { data: personInvoiceLinks },
     { data: employeeProfiles }, { data: personConversations },
-    { data: taskRespLinks }, { data: taskPeopleLinks }] =
+    { data: taskRespLinks }, { data: taskPeopleLinks }, { data: auditRows }] =
     await Promise.all([
       supabase.from("people_areas").select("areas(name)").eq("person_id", person.id),
       supabase.from("event_students").select("event_id").eq("person_id", person.id),
@@ -49,7 +50,17 @@ export default async function PersonDetailPage({
       supabase.from("conversations").select("id, status, last_message_at, last_message_preview, unread_count").eq("person_id", person.id).order("last_message_at", { ascending: false, nullsFirst: false }).limit(10),
       supabase.from("task_responsible").select("task_id").eq("person_id", person.id),
       supabase.from("task_people").select("task_id").eq("person_id", person.id),
+      supabase.from("person_audit").select("id, actor, action, changes, created_at").eq("person_id", person.id).order("created_at", { ascending: false }).limit(50),
     ]);
+
+  const audit = auditRows ?? [];
+  const actorIds = [...new Set(audit.map((a) => a.actor).filter(Boolean))] as string[];
+  const { data: actorPeople } = actorIds.length
+    ? await supabase.from("people").select("auth_user_id, first_name, last_name").in("auth_user_id", actorIds)
+    : { data: [] };
+  const actorName = new Map(
+    (actorPeople ?? []).map((p) => [p.auth_user_id as string, personName(p)])
+  );
 
   const taskIds = [
     ...new Set([
@@ -344,6 +355,13 @@ export default async function PersonDetailPage({
               }
             />
           ))}
+        </Card>
+      )}
+
+      {/* Audit activity */}
+      {audit.length > 0 && (
+        <Card title={`Activity (${audit.length})`}>
+          <EventActivityList items={audit} actorName={actorName} />
         </Card>
       )}
     </div>

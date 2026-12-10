@@ -6,6 +6,7 @@ import TasksSections from "@/components/dashboard/tasks-sections";
 import TasksDirectory, {
   type DirectoryTask,
 } from "@/components/dashboard/tasks-directory";
+import EventActivityList from "@/components/dashboard/event-activity";
 
 const CLOSED = ["done", "cancelled", "failed"];
 const OPEN_STATUSES = ["in_progress", "inbox", "awaiting", "paused", "not_started", "review", "parked"];
@@ -35,7 +36,7 @@ const full = (p: PersonName | null) =>
 export default async function TasksPage({
   searchParams,
 }: {
-  searchParams: { q?: string; view?: string };
+  searchParams: { q?: string; view?: string; type?: string; priority?: string; group?: string };
 }) {
   const { supabase, user } = await requireRole("staff");
 
@@ -55,6 +56,37 @@ export default async function TasksPage({
        task_responsible(person_id, people(first_name, last_name))`
     );
   const all = (data ?? []) as TaskRow[];
+
+  // Global audit feed — latest task changes across the directory
+  const { data: auditAll } = await supabase
+    .from("task_audit")
+    .select("id, task_id, actor, action, changes, created_at")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  const auditTaskIds = [...new Set((auditAll ?? []).map((a) => a.task_id))];
+  const auditActorIds = [...new Set((auditAll ?? []).map((a) => a.actor).filter(Boolean))] as string[];
+  const [{ data: auditTasks }, { data: actorPeople }] = await Promise.all([
+    auditTaskIds.length
+      ? supabase.from("tasks").select("id, title").in("id", auditTaskIds)
+      : Promise.resolve({ data: [] }),
+    auditActorIds.length
+      ? supabase.from("people").select("auth_user_id, first_name, last_name").in("auth_user_id", auditActorIds)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const taskTitleById = new Map((auditTasks ?? []).map((t) => [t.id as string, t.title as string]));
+  const actorNameByUid = new Map(
+    (actorPeople ?? []).map((p) => [
+      p.auth_user_id as string,
+      full(p as PersonName) ?? "Unknown",
+    ])
+  );
+  const updates = (auditAll ?? []).map((a) => ({
+    ...a,
+    link: taskTitleById.has(a.task_id)
+      ? { href: `/admin-panel/tasks/${a.task_id}`, title: taskTitleById.get(a.task_id)! }
+      : null,
+  }));
 
   const now = new Date();
   const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0);
@@ -81,6 +113,14 @@ export default async function TasksPage({
   else if (view === "all") { /* no filter */ }
   else if (view && view !== "active") rows = rows.filter((t) => t.status === view);
   else rows = rows.filter(isActive); // default "active"
+
+  // ---- Drill-down filters (from analytics rows) ----
+  const fType = searchParams.type ?? "";
+  const fPriority = searchParams.priority ?? "";
+  const fGroup = searchParams.group ?? "";
+  if (fType) rows = rows.filter((t) => (t.task_type ?? "none") === fType);
+  if (fPriority) rows = rows.filter((t) => (t.priority ?? "none") === fPriority);
+  if (fGroup) rows = rows.filter((t) => (t.db_group ?? "none") === fGroup);
 
   if (q) {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -162,13 +202,30 @@ export default async function TasksPage({
         priorityBreakdown={by("priority")}
         groupBreakdown={by("db_group")}
         total={all.length}
+        controls={<TasksFilters />}
+        updates={
+          updates.length > 0 ? (
+            <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-hidden">
+              <EventActivityList items={updates} actorName={actorNameByUid} />
+            </div>
+          ) : undefined
+        }
       >
-        <TasksFilters view={view} q={q} />
+        {/* Mobile: compact controls row (desktop lives in the tabs row) */}
+        <div className="sm:hidden flex justify-end">
+          <TasksFilters />
+        </div>
 
-        {(view !== "active" || q) && (
+        {(view !== "active" || q || fType || fPriority || fGroup) && (
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-body text-xs text-brand-grey">Filtered:</span>
-            {[view !== "active" ? viewLabel : null, q && `“${q}”`]
+            {[
+              view !== "active" ? viewLabel : null,
+              fType && fType.replace(/_/g, " "),
+              fPriority && `${fPriority} priority`,
+              fGroup && `group: ${fGroup}`,
+              q && `“${q}”`,
+            ]
               .filter(Boolean)
               .map((f) => (
                 <span
