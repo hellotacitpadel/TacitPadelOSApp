@@ -28,7 +28,9 @@
   --brand-yellow: #F6C749;
   --brand-off-white: #F4F4F4;
   --font-heading: "Bank Gothic", sans-serif;
-  --font-body: "Big Caslon", serif;
+  --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Big Caslon", serif;
 }
 
 body {

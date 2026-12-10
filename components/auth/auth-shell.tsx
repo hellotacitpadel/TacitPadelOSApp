@@ -29,7 +29,7 @@ export default function AuthShell({ title, subtitle, children }: AuthShellProps)
               src="/images/tacit-padel-logo.png"
               alt="Tacit Padel"
               width={288}
-              height={72}
+              height={162}
               className="h-[72px] w-auto object-contain"
               priority
             />

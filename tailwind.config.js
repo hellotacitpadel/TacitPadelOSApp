@@ -18,7 +18,17 @@ module.exports = {
       },
       fontFamily: {
         heading: ["Bank Gothic", "sans-serif"],
-        body: ["Big Caslon", "serif"],
+        body: [
+          "-apple-system",
+          "BlinkMacSystemFont",
+          "SF Pro Text",
+          "Segoe UI",
+          "Roboto",
+          "Helvetica Neue",
+          "Arial",
+          "sans-serif",
+        ],
+        serif: ["Big Caslon", "serif"],
       },
     },
   },

@@ -71,6 +71,7 @@ export default function SignupPage() {
       password,
       options: {
         data: { first_name: firstName, last_name: lastName },
+        emailRedirectTo: `${window.location.origin}/auth/confirm`,
       },
     });
 
@@ -82,7 +83,7 @@ export default function SignupPage() {
       if (data.session) {
         // Email confirmation disabled — go straight in
         success("Account created");
-        router.push("/dashboard");
+        router.push("/admin-panel/dashboard");
         router.refresh();
       } else {
         // Email confirmation required — show confirmation screen
