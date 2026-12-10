@@ -32,6 +32,7 @@ export default async function OrganisationDetailPage({
     { data: orgSaleLinks },
     { data: orgLedgerLinks },
     { data: orgInvoiceLinks },
+    { data: orgTaskLinks },
   ] = await Promise.all([
     org.parent_organisation_id
       ? supabase.from("organisations").select("id, name").eq("id", org.parent_organisation_id).single()
@@ -43,7 +44,13 @@ export default async function OrganisationDetailPage({
     supabase.from("sales_organisations").select("sale_id").eq("organisation_id", org.id),
     supabase.from("ledger_organisations").select("ledger_id").eq("organisation_id", org.id),
     supabase.from("invoice_organisations").select("invoice_id").eq("organisation_id", org.id),
+    supabase.from("task_organisations").select("tasks(id, title, status, deadline, priority)").eq("organisation_id", org.id),
   ]);
+
+  const orgTasks = (orgTaskLinks ?? []).flatMap((l: any) => {
+    const t = l.tasks;
+    return Array.isArray(t) ? t : t ? [t] : [];
+  }) as { id: string; title: string; status: string; deadline: string | null; priority: string | null }[];
 
   const eventIds = (orgEventLinks ?? []).map((l) => l.event_id);
   const { data: events } = eventIds.length
@@ -334,6 +341,21 @@ export default async function OrganisationDetailPage({
                   {v.status && <StatusPill status={v.status} />}
                 </>
               }
+            />
+          ))}
+        </Card>
+      )}
+
+      {/* Tasks */}
+      {orgTasks.length > 0 && (
+        <Card title={`Tasks (${orgTasks.length})`}>
+          {orgTasks.map((t) => (
+            <ListRow
+              key={t.id}
+              href={`/admin-panel/tasks/${t.id}`}
+              title={t.title}
+              sub={t.deadline ? `due ${fmtDate(t.deadline)}` : undefined}
+              right={<StatusPill status={t.status} />}
             />
           ))}
         </Card>

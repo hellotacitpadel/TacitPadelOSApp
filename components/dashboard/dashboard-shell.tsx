@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import AiChat, { type AiMode } from "./ai-chat";
 
 type Role = "staff" | "supervisor" | "admin";
 
@@ -29,6 +30,8 @@ const navGroups: Record<Role, NavGroup[]> = {
         { label: "Events", icon: "calendar", href: "/admin-panel/events" },
         { label: "People", icon: "people", href: "/admin-panel/people" },
         { label: "Schedule", icon: "clock", href: "/admin-panel/schedule" },
+        { label: "CRM", icon: "chat", href: "/admin-panel/crm" },
+        { label: "Tasks", icon: "check", href: "/admin-panel/tasks" },
       ],
     },
     {
@@ -48,6 +51,8 @@ const navGroups: Record<Role, NavGroup[]> = {
         { label: "Events", icon: "calendar", href: "/admin-panel/events" },
         { label: "People", icon: "people", href: "/admin-panel/people" },
         { label: "Schedule", icon: "clock", href: "/admin-panel/schedule" },
+        { label: "CRM", icon: "chat", href: "/admin-panel/crm" },
+        { label: "Tasks", icon: "check", href: "/admin-panel/tasks" },
       ],
     },
     {
@@ -75,6 +80,8 @@ const navGroups: Record<Role, NavGroup[]> = {
       items: [
         { label: "Events", icon: "calendar", href: "/admin-panel/events" },
         { label: "People", icon: "people", href: "/admin-panel/people" },
+        { label: "CRM", icon: "chat", href: "/admin-panel/crm" },
+        { label: "Tasks", icon: "check", href: "/admin-panel/tasks" },
       ],
     },
     {
@@ -129,6 +136,8 @@ const iconPaths: Record<string, string> = {
   close: "M6 6l12 12M18 6L6 18",
   keyboard: "M2 7a2 2 0 012-2h16a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V7zM6 9h2M10 9h2M14 9h2M18 9h0M6 12h2M10 12h2M14 12h2M18 12h0M8 15h8",
   gear: "M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 13a7.4 7.4 0 000-2l2-1.5-2-3.5-2.4 1a7.4 7.4 0 00-1.7-1l-.3-2.5h-4l-.3 2.5a7.4 7.4 0 00-1.7 1l-2.4-1-2 3.5L4.6 11a7.4 7.4 0 000 2l-2 1.5 2 3.5 2.4-1a7.4 7.4 0 001.7 1l.3 2.5h4l.3-2.5a7.4 7.4 0 001.7-1l2.4 1 2-3.5-2-1.5z",
+  chat: "M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z",
+  check: "M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11",
 };
 
 export function Icon({ name, className = "" }: { name: string; className?: string }) {
@@ -168,7 +177,24 @@ export default function DashboardShell({
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [navTip, setNavTip] = useState<{ label: string; shortcut?: string; x: number; y: number } | null>(null);
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiWidth, setAiWidth] = useState(400);
+  const [aiMode, setAiMode] = useState<AiMode>("sidebar");
+  const [isLg, setIsLg] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+    try {
+      const saved = Number(localStorage.getItem("ai-chat-width"));
+      if (saved >= 320 && saved <= 760) setAiWidth(saved);
+      const m = localStorage.getItem("ai-chat-mode");
+      if (m === "sidebar" || m === "floating" || m === "full") setAiMode(m);
+    } catch { /* ignore */ }
+    const mq = window.matchMedia("(min-width: 1024px)");
+    setIsLg(mq.matches);
+    const fn = (e: MediaQueryListEvent) => setIsLg(e.matches);
+    mq.addEventListener("change", fn);
+    return () => mq.removeEventListener("change", fn);
+  }, []);
 
   // Lock body scroll while the mobile sidebar is open
   useEffect(() => {
@@ -387,8 +413,10 @@ export default function DashboardShell({
                   <Link
                     key={item.href}
                     href={item.href}
-                    onClick={() => setSidebarOpen(false)}
+                    onClick={() => { setSidebarOpen(false); setNavTip(null); }}
                     onMouseEnter={(e) => {
+                      // tooltips are desktop-sidebar only — on touch they linger after taps
+                      if (!window.matchMedia("(min-width: 1024px)").matches) return;
                       const r = e.currentTarget.getBoundingClientRect();
                       const aside = e.currentTarget.closest("aside");
                       setNavTip({
@@ -508,7 +536,12 @@ export default function DashboardShell({
 
       {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <main className="flex-1 p-6 pb-24 lg:p-8">{children}</main>
+        <main
+          className="flex-1 p-6 pb-24 lg:p-8 overflow-x-auto transition-[padding] duration-300"
+          style={{ paddingRight: aiOpen && isLg && aiMode === "sidebar" ? aiWidth : undefined }}
+        >
+          {children}
+        </main>
       </div>
 
       {/* Mobile bottom tab bar — portal'd so ancestor transforms can't break fixed positioning */}
@@ -593,6 +626,8 @@ export default function DashboardShell({
             <div className="space-y-3">
               {[
                 { keys: ["?"], label: "Show shortcuts" },
+                { keys: ["⌘", "J"], label: "Toggle AI assistant" },
+                { keys: ["⌘", "⇧", ";"], label: "New AI chat" },
                 { keys: ["⌘", "\\"], label: "Toggle sidebar" },
                 { keys: ["⌘", "→"], label: "Next module" },
                 { keys: ["⌘", "←"], label: "Previous module" },
@@ -650,6 +685,21 @@ export default function DashboardShell({
           </div>
         </div>
       )}
+
+      {/* AI assistant — FAB + resizable drawer/sheet, portalled inside the component */}
+      <AiChat
+        open={aiOpen}
+        onOpenChange={setAiOpen}
+        width={aiWidth}
+        onWidthChange={setAiWidth}
+        mode={aiMode}
+        onModeChange={(m) => {
+          setAiMode(m);
+          try {
+            localStorage.setItem("ai-chat-mode", m);
+          } catch { /* ignore */ }
+        }}
+      />
     </div>
   );
 }

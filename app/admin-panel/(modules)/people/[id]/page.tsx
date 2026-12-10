@@ -29,7 +29,8 @@ export default async function PersonDetailPage({
   const [{ data: areaLinks }, { data: studentLinks }, { data: coachLinks }, { data: peopleLinks },
     { data: saleStudentLinks }, { data: salePersonLinks }, { data: saleCoachLinks }, { data: saleVerifiedLinks },
     { data: ledgerPeopleLinks }, { data: ledgerOwnedLinks }, { data: personInvoiceLinks },
-    { data: employeeProfiles }] =
+    { data: employeeProfiles }, { data: personConversations },
+    { data: taskRespLinks }, { data: taskPeopleLinks }] =
     await Promise.all([
       supabase.from("people_areas").select("areas(name)").eq("person_id", person.id),
       supabase.from("event_students").select("event_id").eq("person_id", person.id),
@@ -45,7 +46,25 @@ export default async function PersonDetailPage({
       canSeeHR
         ? supabase.from("employee_profiles").select("id, employee_role, title_role").eq("person_id", person.id).limit(1)
         : Promise.resolve({ data: null }),
+      supabase.from("conversations").select("id, status, last_message_at, last_message_preview, unread_count").eq("person_id", person.id).order("last_message_at", { ascending: false, nullsFirst: false }).limit(10),
+      supabase.from("task_responsible").select("task_id").eq("person_id", person.id),
+      supabase.from("task_people").select("task_id").eq("person_id", person.id),
     ]);
+
+  const taskIds = [
+    ...new Set([
+      ...(taskRespLinks ?? []).map((l) => l.task_id),
+      ...(taskPeopleLinks ?? []).map((l) => l.task_id),
+    ]),
+  ];
+  const { data: personTasks } = taskIds.length
+    ? await supabase
+        .from("tasks")
+        .select("id, title, status, priority, deadline")
+        .in("id", taskIds)
+        .order("deadline", { ascending: true, nullsFirst: false })
+        .limit(15)
+    : { data: [] };
 
   const invoiceIds = (personInvoiceLinks ?? []).map((l) => l.invoice_id);
   const { data: invoices } = invoiceIds.length
@@ -243,6 +262,50 @@ export default async function PersonDetailPage({
                   {e.payment_status && <StatusPill status={e.payment_status} />}
                 </>
               }
+            />
+          ))}
+        </Card>
+      )}
+
+      {/* Conversations */}
+      {(personConversations?.length ?? 0) > 0 && (
+        <Card title={`Conversations (${personConversations!.length})`}>
+          {personConversations!.map((c) => (
+            <ListRow
+              key={c.id}
+              href={`/admin-panel/crm?c=${c.id}`}
+              title={c.last_message_preview ?? "WhatsApp conversation"}
+              sub={c.last_message_at ? dateFmt.format(new Date(c.last_message_at)) : undefined}
+              right={
+                <>
+                  {c.unread_count > 0 && (
+                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-brand-burgundy
+                      text-brand-off-white font-body text-[10px] font-semibold
+                      flex items-center justify-center tabular-nums">
+                      {c.unread_count}
+                    </span>
+                  )}
+                  <StatusPill status={c.status} />
+                </>
+              }
+            />
+          ))}
+        </Card>
+      )}
+
+      {/* Tasks */}
+      {(personTasks?.length ?? 0) > 0 && (
+        <Card title={`Tasks (${taskIds.length})`}>
+          {personTasks!.map((t) => (
+            <ListRow
+              key={t.id}
+              href={`/admin-panel/tasks/${t.id}`}
+              title={t.title}
+              sub={[
+                t.priority ? `${t.priority} priority` : null,
+                t.deadline ? `due ${dateFmt.format(new Date(t.deadline))}` : null,
+              ].filter(Boolean).join(" · ") || undefined}
+              right={<StatusPill status={t.status} />}
             />
           ))}
         </Card>

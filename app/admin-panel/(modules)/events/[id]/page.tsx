@@ -35,6 +35,7 @@ export default async function EventDetailPage({
     { data: orgLinks },
     { data: areaLinks },
     { data: saleLinks },
+    { data: taskLinks },
   ] = await Promise.all([
     event.parent_event_id
       ? supabase.from("events").select("id, title").eq("id", event.parent_event_id).single()
@@ -52,6 +53,7 @@ export default async function EventDetailPage({
     supabase.from("event_organisations").select("organisations(id, name)").eq("event_id", event.id),
     supabase.from("event_areas").select("areas(id, name)").eq("event_id", event.id),
     supabase.from("sales_events").select("sales(id, title, sale_ref, status, final_charged_price_idr)").eq("event_id", event.id),
+    supabase.from("task_events").select("tasks(id, title, status, deadline, priority)").eq("event_id", event.id),
   ]);
 
   const rel = <T extends { id: string }>(links: { [k: string]: T[] | T | null }[] | null, key: string) =>
@@ -66,6 +68,7 @@ export default async function EventDetailPage({
   const orgs = rel<{ id: string; name: string }>(orgLinks, "organisations");
   const areas = rel<{ id: string; name: string }>(areaLinks, "areas");
   const sales = rel<{ id: string; title: string; sale_ref: string | null; status: string; final_charged_price_idr: number | null }>(saleLinks, "sales");
+  const tasks = rel<{ id: string; title: string; status: string; deadline: string | null; priority: string | null }>(taskLinks, "tasks");
   const club = court?.clubs as { id: string; acronym: string; name: string; organisation_id: string | null }[] | { id: string; acronym: string; name: string; organisation_id: string | null } | null;
   const clubRow = Array.isArray(club) ? club[0] : club;
 
@@ -236,6 +239,19 @@ export default async function EventDetailPage({
               </span>
             ))}
           </div>
+        </Card>
+      )}
+      {tasks.length > 0 && (
+        <Card title={`Tasks (${tasks.length})`}>
+          {tasks.map((t) => (
+            <ListRow
+              key={t.id}
+              href={`/admin-panel/tasks/${t.id}`}
+              title={t.title}
+              sub={t.deadline ? `due ${dateFmt.format(new Date(t.deadline))}` : undefined}
+              right={<StatusPill status={t.status} />}
+            />
+          ))}
         </Card>
       )}
     </div>

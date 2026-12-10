@@ -24,6 +24,15 @@ export const statusColors: Record<string, string> = {
   unpaid: "bg-red-500/10 text-red-600",
   deferred: "bg-brand-yellow/20 text-brand-burgundy",
   sent: "bg-brand-navy/10 text-brand-navy",
+  // task statuses
+  not_started: "bg-brand-grey/10 text-brand-grey",
+  parked: "bg-brand-grey/10 text-brand-grey/60",
+  awaiting: "bg-brand-yellow/20 text-brand-burgundy",
+  paused: "bg-brand-yellow/20 text-brand-burgundy",
+  in_progress: "bg-brand-navy/10 text-brand-navy",
+  review: "bg-brand-navy/10 text-brand-navy",
+  done: "bg-brand-green/10 text-brand-green",
+  failed: "bg-red-500/10 text-red-600",
 };
 
 export function BackLink({ href, children }: { href: string; children: React.ReactNode }) {
