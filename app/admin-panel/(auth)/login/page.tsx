@@ -81,7 +81,7 @@ export default function LoginPage() {
 
       <p className="text-center mt-8 font-body text-brand-grey text-sm">
         Need access?{" "}
-        <Link href="/signup" className="text-brand-burgundy font-body hover:underline">
+        <Link href="/admin-panel/signup" className="text-brand-burgundy font-body hover:underline">
           Create an account
         </Link>
       </p>

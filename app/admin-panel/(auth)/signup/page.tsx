@@ -154,7 +154,7 @@ export default function SignupPage() {
           </p>
 
           <Link
-            href="/login"
+            href="/admin-panel/login"
             className="inline-block mt-4 font-body text-sm text-brand-burgundy hover:underline"
           >
             Back to sign in
@@ -251,7 +251,7 @@ export default function SignupPage() {
 
           <p className="text-center mt-8 font-body text-brand-grey text-sm">
             Already have an account?{" "}
-            <Link href="/login" className="text-brand-burgundy font-body hover:underline">
+            <Link href="/admin-panel/login" className="text-brand-burgundy font-body hover:underline">
               Sign in
             </Link>
           </p>

@@ -1,7 +1,15 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/", "/admin-panel", "/login", "/signup", "/api/mail-provider"];
+const PUBLIC_PATHS = [
+  "/",
+  "/admin-panel",
+  "/admin-panel/login",
+  "/admin-panel/signup",
+  "/login",
+  "/signup",
+  "/api/mail-provider",
+];
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -36,12 +44,12 @@ export async function updateSession(request: NextRequest) {
     request.nextUrl.pathname.startsWith("/auth/");
 
   const isAuthPage =
-    request.nextUrl.pathname === "/login" ||
-    request.nextUrl.pathname === "/signup";
+    request.nextUrl.pathname === "/admin-panel/login" ||
+    request.nextUrl.pathname === "/admin-panel/signup";
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();
-    url.pathname = "/login";
+    url.pathname = "/admin-panel/login";
     return NextResponse.redirect(url);
   }
 

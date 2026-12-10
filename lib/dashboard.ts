@@ -27,7 +27,7 @@ export async function getDashboardContext(): Promise<DashboardContext> {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) redirect("/login");
+  if (!user) redirect("/admin-panel/login");
 
   const { data: roleRows } = await supabase
     .from("user_roles")

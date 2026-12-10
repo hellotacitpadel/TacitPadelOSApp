@@ -44,7 +44,7 @@ export default async function AdminPanelPage() {
           ) : (
             <>
               <Link
-                href="/login"
+                href="/admin-panel/login"
                 className="w-full sm:w-auto px-6 py-4 bg-brand-yellow text-brand-burgundy rounded-full
                   font-heading tracking-wide uppercase text-sm sm:text-base text-center
                   hover:opacity-90 active:scale-[0.98] transition-all"
@@ -52,7 +52,7 @@ export default async function AdminPanelPage() {
                 Sign In
               </Link>
               <Link
-                href="/signup"
+                href="/admin-panel/signup"
                 className="w-full sm:w-auto px-6 py-4 bg-transparent border border-brand-off-white/30 text-brand-off-white rounded-full
                   font-heading tracking-wide uppercase text-sm sm:text-base text-center
                   hover:bg-white/10 active:scale-[0.98] transition-all"
