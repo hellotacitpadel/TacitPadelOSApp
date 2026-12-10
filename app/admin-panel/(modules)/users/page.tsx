@@ -6,6 +6,7 @@ import UsersFilters from "@/components/dashboard/users-filters";
 import UsersDirectory, {
   type AccountUser,
 } from "@/components/dashboard/users-directory";
+import WhitelistManager from "@/components/dashboard/whitelist-manager";
 
 const ROLES_ORDER = ["admin", "supervisor", "staff", "customer"];
 
@@ -35,11 +36,13 @@ export default async function UsersPage({
     { data: roleRows },
     { data: people },
     { data: profiles },
+    { data: whitelist },
   ] = await Promise.all([
     service.auth.admin.listUsers({ perPage: 1000 }),
     supabase.from("user_roles").select("user_id, role"),
     supabase.from("people").select("id, first_name, last_name, auth_user_id").not("auth_user_id", "is", null),
     supabase.from("employee_profiles").select("person_id, people(id, first_name, last_name, auth_user_id)"),
+    supabase.from("allowed_emails").select("email, role, note, created_at").order("email"),
   ]);
 
   const rolesByUser = new Map<string, string[]>();
@@ -111,6 +114,8 @@ export default async function UsersPage({
     >
       <div className="space-y-5">
         <UsersFilters role={role} q={q} counts={counts} />
+
+        <WhitelistManager entries={whitelist ?? []} />
 
         {rows.length > 0 ? (
           <UsersDirectory users={rows} selfId={user.id} />
