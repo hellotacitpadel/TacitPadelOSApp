@@ -1,0 +1,485 @@
+PROPOSED NEW CLUBS — 469 rows (9 from acronym library, 460 derived)
+Scheme: doc library acronym where matched; ELP-<place> for Elite venues; else initials of significant words (+numeric suffix on collision)
+
+LIBRARY ASSIGNMENTS
+  HIP -> HiPi Padel Kendari
+  ROP -> The Royale Padel
+  PPP -> Padel Parq Pluit
+  CDP -> Casa de Padel  (other candidates: Casa de Padel, Casa de Padel Grande, Casa de Padel Kendari, Casa de Padel Prestigio)
+  FIL -> Filari Padel
+  NOP -> Nord Social Club
+  RAP -> Raara House
+  UNP -> KASO Padel Uno  (other candidates: Uno Padel Kendari)
+  SEP -> Second Serve Padel  (other candidates: SERV Padel, Serve And Rally Reserve, Serve Padel Club, The Serve Club)
+  PAH -> PadelHood
+  TOP -> Tom's Padel
+
+1P | 1st Padel
+1P2 | Club 11 Padel
+1PPG | 1More Point Padel Grounds
+7P | 7 Padel
+7PC | 7 Padel Cibubur
+8EPM | 8 Eight Padel Mampang
+9P | 99 Padeluxe
+AAP | Anfa Arena Padel
+AP | AbsoluteFit Padel
+AP2 | ACEWHOLE CLUB DE PADEL
+AP3 | Air Padel
+AP4 | AKC Padel
+AP5 | ALUX PADEL HOUSE
+AP6 | AMPM Padel Club Jakarta
+AP7 | Angke Padel
+AP8 | Ascend Padel Club
+AP9 | Atlas Padel Club
+APA | Ace Padel Club / APC
+APA2 | AIR Padel Active
+APA3 | Amare Padel Academy
+APC | Ascend Padel Community
+APPA | Asia Pacific Padel Academy
+APPG | Asia Pacific Padel Group
+ASP | Anti Social Padel
+B | Baypadel
+BGP | Bukit Golf Padel
+BI | Bullpadel (Indonesia)
+BP | Backspin Padel
+BP10 | Best Padel
+BP11 | Beyond Padel
+BP12 | Bola Padel
+BP13 | Bolapadel Puri
+BP14 | Boscha Padel Club
+BP15 | Boss Padel
+BP16 | Boulevard Padel
+BP17 | Bounce Padel
+BP18 | Bre Padel
+BP19 | Bro Padel
+BP2 | Backyard Padel Club
+BP20 | Bukit Padel Club
+BP21 | Bumi Padel
+BP22 | Buona Padel
+BP3 | Badel Padel
+BP4 | BANANA PADEL JAKARTA
+BP5 | BANZAI Padel
+BP6 | Bara Padel Court
+BP7 | BAS Padel Club
+BP8 | Base Padel
+BP9 | BBS Padel
+BPA | Bandeja Padel Arena
+BPB | Baan Padel BKK
+BPD | Backyard Padel (Depok)
+BPJ | BM Padel Jagakarsa
+BPK | Bumi Padel Kemang
+BPP | Bango Padel Parc
+BPR | Basic Padel Reserve
+BPS | Boenny Padel Society
+BSP | Bumi Serpong Padel
+CCP | CPH Citra Padel House
+CDP | Casa de Padel
+CP | Cabana Padel
+CP10 | Cilandak Padel Club
+CP11 | Cindy Padel Club
+CP12 | Cinere Padel Court
+CP13 | Ciputra Padel
+CP14 | Citra Padel Club
+CP15 | Cloud Court Padel
+CP16 | Coco Padel Court Jakarta
+CP17 | Como Padel Court
+CP18 | Cosmo Padel
+CP19 | Country Club - Padel & Lounge
+CP2 | Cakra Padel
+CP20 | Courtyard Padel Club
+CP3 | Capital Padel
+CP4 | Castle Padel
+CP5 | Centaur Padel
+CP6 | Central Padel
+CP7 | Centro Padel
+CP8 | Champ Padel
+CP9 | Chill Padel
+CPE | Crown Padel Expansion
+CPG | Casa de Padel Grande
+CPK | Casa de Padel Kendari
+CPKG | Casa Padel Kelapa Gading
+CPP | Casa de Padel Prestigio
+CPS | Costa Padel & Social Club
+DDP | Dikit Dikit Padel
+DGAP | Dreamcourt Grafika Sport Arena Padel
+DMP | DAAN MOGOT PADEL COURT
+DP | Dash Padel House
+DP2 | Desa Padel Club
+DP3 | DEUCE PADEL
+DP4 | Djatinegara Padel
+DP5 | Dome Padel
+DP6 | Donkey Padel
+DP7 | Dos Padel
+DP8 | Double Padel
+DP9 | DUTA PADEL JAKARTA
+DPC | Drip Padel Cinere
+DPL | DM PADEL LAB
+EKP | East Kemang Padel
+ELP-B | Elite Padel Club: Bandung
+ELP-BA | Elite Padel Club: Batam
+EP | Elite Padel
+EP2 | Emerald Padel
+EP3 | Empire Padel
+EPB | El Padel Bintaro
+EPK | The Estate Padel Club Kemang
+EPT | EZ Padel Tomang
+ETP | El Tama Padel
+FEPG | Far East Padel – GROVES
+FEPH | Far East Padel – HERO
+FIL | Filari Padel
+FP | Fix Padel
+FP2 | Flash Padel
+FP3 | Fuego Padel Club
+FP4 | Futton Padel Club
+FPA | Fenix Padel Academy
+G | Gaspadelcourt
+G2P | Go 2 Padel
+GCP | Gandaria City Padel
+GKL | Gilapadel Kebayoran Lama
+GOP | Green Oasis Padel
+GP | Garuda Padel Club
+GP2 | Glass House Padel
+GP3 | Goozone Padel Club
+GP4 | GROUNDS PADEL CLUB
+GP5 | Gru Padel House
+GP6 | Guava Padel
+GP7 | The Good Padel Club
+GPAS | The Good Padel Club Alam Sutera
+GPC | The Good Padel Club Cilandak
+GPC2 | The Good Padel Club Cimahi
+GPC3 | The Good Padel Club Ciumbuleuit
+GPH | Global Padel Hub
+GPM | The Good Padel Club Manado
+GPM2 | The Good Padel Club Manyar
+GPP | The Grand Padel Pulomas
+GPS | The Good Padel Club Sawangan
+HBP | Hey Beach! Padel Club
+HC | HiPadel Court
+HIP | HiPi Padel Kendari
+HOP | House of Padel
+HP | HDR Padel
+HP10 | Hyper Padel
+HP2 | Heliix Padel
+HP3 | Hello Padel
+HP4 | Highfive The Padel
+HP5 | Holy Padel
+HP6 | Holywings Padel Club
+HP7 | HOM Padel
+HP8 | Homeground Padel
+HP9 | HS Padel
+HPA | Hi Padel Andara
+HPB | Hai Padel Bintaro
+HPK | Homeground Padel Kedoya
+HPM | Hobi Padel Meruya
+HPPI | Hachi Padel Puri Indah
+HPS | Hairnerds Padel Society
+HPS2 | Homeground Padel Sentul
+HPT | HQ Padel & Tennis
+IOP | I On Padel
+IP | Ivy Padel
+IP2 | The Inner Padel Club
+IPAP | Indonesian Padel Association (PBPI)
+IPK | IPC Padel Club Kedoya
+JP | Jagoan Padel
+JP2 | Je Padel Club
+JP3 | Jet Padel
+JP4 | JFIVE PADEL
+JP5 | Jungle Padel Jakarta
+JPC | Jakarta Padel Club
+JPC2 | JPCC Jakarta Padel Community Club
+JPJ | Juego Padel Club / JPC
+JPK | JC Padel Kedoya
+KCBP | KOTA COURTS by PADELGRID
+KGP | Kelapa Gading Padel
+KP | K30 Padel
+KP2 | KASO Padel
+KP3 | King Padel
+KP4 | Kobana Padel
+KP5 | Kore Padel
+KPA | Kaso Padel Amigo
+KPC | KOCI Padel House Cilandak
+KPD | KOCI Padel House Dharmawangsa
+KPK | King Padel Kemang
+KPK2 | Komunitas Padel Jakarta / KOPAJA
+KPR | Kaia Padel Reserve
+KPR2 | King Padel Reserve
+L9P | The Level 9 Padel
+LCP | La Chiquita Padel
+LP | La Padel
+LP2 | LeonX Padel
+LP3 | Little Padel
+LPH | Loft Padel Hub
+LPKIJ | Look Padel Kahfi I Jaksel
+LSGP | Let's Go Padel
+MBMP | MaxPlay by Max Padel
+MFP | Mi Familia Padel Club
+MOPA | Mind on Padel Arena
+MP | MAISON De PADEL
+MP10 | Metro Padel
+MP11 | Metropolar Padel
+MP12 | MITS PADEL
+MP13 | MMT Padel
+MP14 | Monarch Padel Court
+MP15 | Monoroom Padel
+MP16 | MU Padel
+MP17 | MW Padel Club
+MP18 | My Club House Padel
+MP19 | The Manor Padel Club
+MP2 | Majoo Padel Club
+MP3 | Mangkuluhur Padel Club
+MP4 | Manna Padelhaus
+MP5 | Mantra Padel
+MP6 | Margot Padel Club
+MP7 | Max Padel
+MP8 | MC Padel
+MP9 | Metacourt Padel
+MPA | Meruya Padel Court Airdome
+MPA2 | Monarch Padel Academy
+MPBG | Metropolar Padel Bripens Gatsu
+MPC | MAX Padel Community
+MPC2 | Midnight Padel Community
+MPC3 | Mr Padel Cipete
+MPHM | Menteng Padel Hub / MPH
+MPP | Moss Padel Park
+MPS | Master Padel Sunter
+MPWB | Metropolar Padel Warung Buncit
+MRPA | Madré Reserve Padel at Alaya
+MSP | Milo's Padel
+NP | NARA Padel Club
+NP2 | Naya Padel
+NP3 | Northside Padel Court
+NP4 | Numa Padel
+NPA | Northplay Padel & Academy
+NPM | Nine Padel Monas
+NPPA | NEX Padel Pulo Asem
+NSP | Noble Samson Padel
+OGP | Orange Garden Padel Club
+OP | Oasis Padel Club
+OP2 | Ocean Padel
+OP3 | OLA PADEL CLUB
+OP4 | One Padel
+OP5 | Orion Padel Court
+P | Padel+
+P10 | PADELINE
+P11 | Padelling
+P12 | Padelmore
+P13 | Padeloo
+P14 | Padelplay
+P15 | Padelpreneur
+P16 | PadelStar
+P17 | Padelton
+P18 | Padelwood
+P19 | Padelyuk
+P2 | Padelago
+P20 | PadelZone
+P3 | Padelapan
+P4 | Padelazo
+P5 | PADEL 5IVE
+P6 | Padelbox
+P7 | Padeleon
+P8 | Padelgrounds
+P9 | Padelin
+PA | Padel at Alley
+PA2 | Padel Atelier
+PACP | Padel Addict Community / PAC
+PACR | Padel Arena Citra Raya
+PAGJ | Padel Arena Griya Jimbaran
+PAH | PadelHood
+PAK | Padel Arena Kebayoran
+PAP | Padel Arena Jakarta / PAJ
+PAS | Padel Arena Serpong
+PB | Padel Bloc.
+PB2 | Padel Bros
+PB3 | PADELAJATERUS Jakarta–Bekasi
+PBAP | Padel Biru Awan Putih
+PBC | Padel Bandits Community
+PBN | Padel by Nature Club House
+PC | Padel & Co
+PC2 | Padel Cartel
+PC3 | Padel Centric
+PC4 | Padel Club Cengkareng
+PC5 | Padel Corte
+PC6 | Padel Cove
+PC7 | Padel Crush Jakarta
+PC8 | Padello Club
+PCC | Padel Cibubur Community
+PCK2 | Padel Corner Kemang 27
+PCP | Padel Culture Club / PCC
+PCXS | Padelscape.co x Stereoflow
+PD | Padel DoJo
+PD2 | Padel Drive
+PDB | Padel di Barat
+PE | Padel Episode
+PEP | Padel En Pilar
+PF | Padel Fields
+PG | Padel Garden
+PGB | Padel Go Blast
+PGPC | Padel Green Pramuka City
+PH | Padel Haus
+PH2 | Padel Haven
+PH3 | Padel Holic
+PHP | Padel Hive Pluit
+PHP2 | Permata Hijau Padel
+PI | Club Padel Indonesia
+PIL | Padel Is Lyfe
+PIP | Padel Club Indonesia / PCI
+PIP2 | Padel Club Indonesia Pejaten
+PJ | Padel JAKSEL
+PJ2 | Padel Joy
+PL | Padel LitbangAL Club
+PL2 | Padel Lounge
+PM | Padel Mafia
+PM2 | Padelground Malaysia
+PM3 | The Padel Method
+PN | Padel Nuestro
+PO | Padel On
+PO2 | Padel One Club
+POM | Padel On Mars
+PP | Pace Padel Club
+PP10 | PARTY Padel Club
+PP11 | Patra Padel House
+PP12 | Pattaya Padel Club
+PP13 | Pengen Padel
+PP14 | Penthouse Padel
+PP15 | Persona Padel
+PP16 | Pola Padel
+PP17 | Poncol Padel House
+PP18 | Portside Padel Club
+PP19 | POS Padel
+PP2 | Paddle Padel
+PP20 | Prive Padel Club
+PP21 | The Padel Point
+PP3 | Padel Pantheon
+PP4 | Padel Pitstop
+PP5 | Padel Pro
+PP6 | Palma Padel Club
+PP7 | Panca Padel
+PP8 | Papel Padel
+PP9 | Park Padel
+PPA | Phoenix Padel Arena
+PPA2 | Pulse Padel Academy
+PPATS | Powerhouse Padel AZURE Taman Surya
+PPDK | Padre Padel Duri Kosambi
+PPE | Park Padel - Embarcadero
+PPG | Polaris Padel Grove
+PPI | Padel Pro Indonesia
+PPMHBD | Padel Parc MT Haryono by DOOgether
+PPOP | Park Padel - Oyster Point
+PPP | Padel Parq Pluit
+PPP2 | Pagi-Pagi Padel
+PPP3 | PPC – Puri Padel Club
+PPPL | Playcourt Padel Pondok Labu
+PPS | Padel Pro Satrio Club
+PPS2 | Padel Pro Signature
+PPU | Padel Place Uganda
+PPWS | Park Padel - West Sacramento
+PQCPC | Phú Quốc Padel @ Canopy
+PR | Padel Retreat
+PR2 | The Padel Room
+PS | Jakarta Padel Society
+PS2 | Padel Society
+PS3 | Padel Spot
+PS4 | The Padel Studio
+PSBV | Padel Station by Vsports
+PSH | Padelio Social Hub
+PT | Padel Teduh
+PT2 | Padel Time
+PT3 | Padel Tree
+PU | Padel Uhuy Jakarta
+PV | Padel V
+PV2 | Padel Village
+PW | Padel Wise Club
+PXDN | Padel Xtra Da Nang
+PY | Padel Yard
+QP | Quattro Padel
+RBCP | Reserve by City Padel
+ROP | The Royale Padel
+RP | Racquet Padel Club
+RP10 | Rosa De Padel
+RP11 | Royal Padel
+RP12 | Ruang Padel Club
+RP13 | Ryu Padel
+RP2 | Raia Padel
+RP3 | Redwood Padel Club
+RP4 | Redwoods Padel Club
+RP5 | Republic Padel
+RP6 | Riserra Padel Club
+RP7 | River Padel
+RP8 | Roots Padel
+RP9 | Roots Padel House
+RPB | Racquet Padel Club - BSD
+RPC | Racquet Padel Club - Cilandak
+RPF | Ribens Padel Fatmawati
+RPP | Rakida Padel Penida
+RPP2 | Rivera Padel Pluit
+RPS | Republic Padel Simprug
+RPTS | Republic Padel TB Simatupang
+SEP | Second Serve Padel
+SP | Sahabat Padel Jakarta
+SP10 | Social Padel House
+SP11 | Soul Padel Club
+SP12 | South Padel Club
+SP13 | Stone Padel
+SP14 | Sukkha Padel
+SP15 | Summer Padel
+SP16 | The Space Padel
+SP2 | San-Padel
+SP3 | SEI Padel
+SP4 | Semanggi Padel Court
+SP5 | SERUU PADEL HOUSE
+SP6 | SERV Padel
+SP7 | Serve Padel Club
+SP8 | Sideyard Padel
+SP9 | Simba Padel Club
+SPB | Smash Padel BSD
+SPIF | Space Padel ITC Fatmawati
+SPK | Sense Padel Kemang
+SPM | Sense Padel Margasatwa
+SPM2 | Social Padel House Menteng
+SPM3 | Sunday Padel Meruya
+SPS | Smash Padel Simatupang
+SPS2 | Social Padel House Setiabudi
+SPSG | Sunrise Padel – Sunrise Garden
+SPV | Star Padel Verwood
+SSP | SVA Senayan Padel Club
+SSPA | Sweat & Social Padel / Arcici Sport Center
+TOP | Tom's Padel
+TP | Jakarta Timur Padel House
+TP10 | TOM THE PADEL
+TP11 | Top Padel
+TP12 | TOSS Padel
+TP2 | Tacit Padel
+TP3 | Taman Padel
+TP4 | Tangkas Padel
+TP5 | Terra Padel Club
+TP6 | Terra Padel Court
+TP7 | Tiger Padel
+TP8 | TIM Padel Club
+TP9 | Tinny Padel
+TPA | Tamora Padel Academy
+TPA2 | TARGET PADEL AMPERA
+TPM | Tennis Padel Matic
+TWP | Today We Padel
+UNP | KASO Padel Uno
+UP | Uncle Padel Court
+UP2 | United Padel Club
+UP3 | Unity Padel Club
+UP4 | Urban Padel
+UPK | Uno Padel Kendari
+UPT | Ultradome Padel Tennis Lounge
+VA | V7PADEL Antalya
+VP | Vault Padel
+VPA | Vertex Padel Academy
+VPM | VIP Padel MK
+VPP | Vibora Padel & Pickleball Club
+WP | Westside Padel
+WP2 | World Padel
+WPS | Wonderball Padel Setiabudi
+XP | Xcite Padel
+Y | YOPADEL
+YPL | YOLO Padel and Lifestyle
+ZP | ZEN PADEL
+ZP2 | Zeta Padel
+ZP3 | Zplay Padel
+ZP4 | ZSC Padel
+ZWPA | Zar World Padel Academy

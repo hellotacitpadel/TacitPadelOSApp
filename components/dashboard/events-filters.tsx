@@ -54,6 +54,9 @@ const FILTER_GROUPS = [
       { value: "coaches_academy", label: "Coaches Academy" },
       { value: "overseas_club", label: "Overseas Club" },
       { value: "promo", label: "Promo" },
+      { value: "padel_foundations", label: "Padel Foundations" },
+      { value: "racquet_transition", label: "Racquet Transition Programmes" },
+      { value: "childrens_programme", label: "Children's Programme" },
     ],
   },
   {
@@ -64,10 +67,16 @@ const FILTER_GROUPS = [
       { value: "hl", label: "HL — Hybrid Lesson" },
       { value: "pa", label: "PA — Player Academy" },
       { value: "ca", label: "CA — Coaches Academy" },
-      { value: "pc", label: "PC — Play with Coach" },
+      { value: "pc", label: "PC — Play with Coach (legacy)" },
+      { value: "pwc", label: "PWC — Play with Coach" },
+      { value: "mwc", label: "MWC — Match with Coach" },
       { value: "ts", label: "TS — Tacit Socials" },
       { value: "mt", label: "MT — Mini Tournaments" },
-      { value: "bc", label: "BC — Beat the Coach" },
+      { value: "bc", label: "BC — Beat the Coach (legacy)" },
+      { value: "btc", label: "BTC — Beat the Coach" },
+      { value: "pf", label: "PF — Padel Foundations" },
+      { value: "rtp", label: "RTP — Racquet Transition Programmes" },
+      { value: "cp", label: "CP — Children's Programme" },
     ],
   },
   {
@@ -83,7 +92,7 @@ const FILTER_GROUPS = [
 ];
 
 // Compact toolbar cluster: expanding search icon + sort + filter
-export default function EventsFilters() {
+export default function EventsFilters({ coaches = [] }: { coaches?: string[] }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -187,7 +196,18 @@ export default function EventsFilters() {
         )}
       </AnimatePresence>
       <EventsSort />
-      <FilterSheet groups={FILTER_GROUPS} />
+      <FilterSheet
+        groups={[
+          ...FILTER_GROUPS,
+          ...(coaches.length
+            ? [{
+                key: "coach",
+                label: "Coach",
+                options: coaches.map((c) => ({ value: c, label: c })),
+              }]
+            : []),
+        ]}
+      />
     </div>
   );
 }

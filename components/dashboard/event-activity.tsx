@@ -19,10 +19,70 @@ export const FIELD_LABELS: Record<string, string> = {
   cancelled_by: "Cancelled by", cancellation_notes: "Cancel notes", notes: "Notes",
 };
 
+export const SALE_FIELD_LABELS: Record<string, string> = {
+  title: "Sale", sale_ref: "Ref", status: "Status", sale_type: "Type",
+  sale_role: "Role", revenue_scope: "Revenue scope", clinic_level: "Level",
+  player_academy_tier: "PA Tier", financial_route: "Route", paid_to: "Paid to",
+  payment_channel: "Channel", payment_processing_status: "Processing",
+  wallet_type: "Wallet type", created_via: "Created via",
+  cancelled_by: "Cancelled by", discount_reasons: "Discounts",
+  discount_explanation: "Discount note",
+  tacit_pct: "Tacit %", club_pct: "Club %",
+  shared_discount_pct: "Shared discount %", tacit_discount_pct: "Tacit discount %",
+  vat_pct: "VAT %", court_hourly_rate_idr: "Court hourly rate",
+  resolved_coaching_rate_idr: "Coaching rate",
+  final_charged_price_idr: "Charged", price_per_student_idr: "Price pp",
+  total_income_idr: "Total income", tacit_list_price_idr: "List price",
+  court_rental_idr: "Court rental", shared_discount_idr: "Shared discount",
+  tacit_discount_idr: "Tacit discount", academy_fees_idr: "Academy fees",
+  vat_idr: "VAT", shared_net_sales_idr: "Shared net",
+  club_net_sales_idr: "Club net", tacit_net_sales_idr: "Tacit net",
+  coaches_fee_idr: "Coaches fee", court_contribution_idr: "Court contribution",
+  opex_idr: "OPEX", social_impact_idr: "Social impact",
+  dividends_idr: "Dividends", tacit_gross_profit_idr: "Gross profit",
+  total_hours: "Hours", on_court_hours: "On-court hours",
+  effective_coaching_rate_idr: "Effective coach rate",
+  wallet_value_idr: "Wallet value", wallet_1_draw_idr: "Wallet 1 draw",
+  wallet_2_draw_idr: "Wallet 2 draw", wallet_bonus_credit_idr: "Bonus credit",
+  wallet_opening_credit_idr: "Opening credit",
+  wallet_credit_remaining_idr: "Credit remaining",
+  wallet_credit_used_idr: "Credit used",
+  event_capacity: "Capacity", paid_students: "Paid students",
+  payment_verification_note: "Verification note",
+  revenue_date: "Revenue date", payment_date: "Payment date",
+  confirmed_at: "Confirmed at", payment_verified_at: "Verified at",
+  price_list_id: "Price list", group_sale_id: "Group", item_sale_id: "Item",
+  wallet2_sale_id: "Wallet 2", wallet2_item_sale_id: "Wallet 2 item",
+  icon_name: "Icon", icon_color: "Icon color",
+};
+
+export const LEDGER_FIELD_LABELS: Record<string, string> = {
+  item: "Item", sale_ref: "Sale ref", record_type: "Record type",
+  direction: "Direction", budget_categories: "Budget categories",
+  audit_batch: "Audit batch", audit_status: "Audit status",
+  payment_status: "Payment", reimbursement_status: "Reimbursement",
+  reimbursement_date: "Reimbursed", recurring: "Recurring",
+  recurring_status: "Recurring status", review: "Review",
+  price_idr: "Price", fx_currency_used: "FX quoted",
+  fx_source_currency: "FX source", fx_source_amount: "FX amount",
+  fx_rate_used: "FX rate", fx_timestamp: "FX at",
+  signed_amount_idr: "Signed amount", revenue_idr: "Revenue",
+  cost_idr: "Cost", tacit_net_sales_idr: "Tacit net sales",
+  outstanding_owed_idr: "Outstanding owed", sub_item_total_idr: "Sub-item total",
+  owed_to: "Owed to", owed_type: "Owed type", owed_date: "Owed date",
+  event_status: "Event status", sale_status_context: "Sale context",
+  invoice_number: "Invoice", bank_reference: "Bank ref",
+  note: "Note", audit_note: "Audit note",
+  transaction_date: "Transacted", billing_period_start: "Billing start",
+  billing_period_end: "Billing end",
+  parent_ledger_id: "Parent", person_id: "Person",
+  icon_name: "Icon", icon_color: "Icon color",
+};
+
 const auditValue = (col: string, v: unknown): string => {
   if (v === null || v === undefined || v === "") return "Empty";
   if (typeof v === "boolean") return v ? "Yes" : "No";
-  if (typeof v === "number") return col === "published_price_per_student_idr" ? idr(v) : String(v);
+  if (typeof v === "number") return /_idr$/.test(col) ? idr(v) : String(v);
   if (typeof v === "string") {
     if (/^\d{4}-\d{2}-\d{2}T/.test(v)) {
       const d = new Date(v);
@@ -52,9 +112,11 @@ export interface AuditEntry {
 export default function EventActivityList({
   items,
   actorName,
+  fieldLabels = FIELD_LABELS,
 }: {
   items: AuditEntry[];
   actorName: Map<string, string>;
+  fieldLabels?: Record<string, string>;
 }) {
   return (
     <div className="divide-y divide-brand-grey/10">
@@ -92,7 +154,7 @@ export default function EventActivityList({
                 <div className="mt-1 space-y-0.5">
                   {Object.entries(diffs).map(([col, d]) => (
                     <p key={col} className="font-body text-xs text-brand-navy/70">
-                      <span className="font-medium">{FIELD_LABELS[col] ?? col.replace(/_/g, " ")}</span>
+                      <span className="font-medium">{fieldLabels[col] ?? col.replace(/_/g, " ")}</span>
                       {" · "}
                       <span className="line-through opacity-60">{auditValue(col, d.old)}</span>
                       {" → "}

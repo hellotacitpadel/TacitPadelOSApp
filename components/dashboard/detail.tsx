@@ -59,15 +59,47 @@ export function StatusPill({ status }: { status: string | null }) {
   );
 }
 
-export function Card({ title, children }: { title: string; children: React.ReactNode }) {
+export function Card({
+  title,
+  children,
+  collapsible = false,
+}: {
+  title: string;
+  children: React.ReactNode;
+  collapsible?: boolean;
+}) {
+  const body = (
+    <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-hidden divide-y divide-brand-grey/10">
+      {children}
+    </div>
+  );
+  if (collapsible) {
+    return (
+      <details open className="group/card">
+        <summary
+          className="px-2 py-1.5 font-body text-xs font-semibold text-brand-grey uppercase tracking-wide
+            flex items-center gap-1.5 cursor-pointer select-none list-none
+            [&::-webkit-details-marker]:hidden active:opacity-60"
+        >
+          <svg
+            width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
+            className="transition-transform duration-200 group-open/card:rotate-90"
+          >
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+          {title}
+        </summary>
+        {body}
+      </details>
+    );
+  }
   return (
     <div>
       <p className="px-2 py-1.5 font-body text-xs font-semibold text-brand-grey uppercase tracking-wide">
         {title}
       </p>
-      <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-hidden divide-y divide-brand-grey/10">
-        {children}
-      </div>
+      {body}
     </div>
   );
 }
@@ -87,17 +119,20 @@ export function Row({ label, children }: { label: string; children: React.ReactN
 
 export function ListRow({
   href,
+  icon,
   title,
   sub,
   right,
 }: {
   href?: string;
+  icon?: React.ReactNode;
   title: React.ReactNode;
   sub?: React.ReactNode;
   right?: React.ReactNode;
 }) {
   const inner = (
     <>
+      {icon}
       <div className="min-w-0 flex-1">
         <p className="font-body text-sm text-brand-navy truncate">{title}</p>
         {sub && <p className="font-body text-xs text-brand-grey truncate">{sub}</p>}

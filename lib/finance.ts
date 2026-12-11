@@ -15,13 +15,17 @@ export type ProductKey =
   | "coaches_academy"
   | "beat_the_coach"
   | "tacit_socials"
-  | "mini_tournaments";
+  | "mini_tournaments"
+  | "padel_foundations"
+  | "racquet_transition"
+  | "childrens_programme"
+  | "makeup_session";
 
 export interface ProductMeta {
   key: ProductKey;
   label: string;
   /** product_code enum value (null = no title-prefix code) */
-  code: "pl" | "ol" | "hl" | "pa" | "ca" | "ts" | "mt" | "pc" | "bc" | "pf" | "la" | null;
+  code: "pl" | "ol" | "hl" | "pa" | "ca" | "ts" | "mt" | "pc" | "pwc" | "mwc" | "bc" | "btc" | "pf" | "la" | "rtp" | "cp" | null;
   /** Prefix used in the title convention */
   titleCode: string;
   /** Requires 1–2 coaches */
@@ -31,20 +35,35 @@ export interface ProductMeta {
   /** Capacity bounds per priceFieldFor (null = unconstrained) */
   capacityMin: number;
   capacityMax: number;
+  /** Min coaches required (defaults to 1 when needsCoach) */
+  coachMin?: number;
+  /** Max coaches allowed (defaults to 2) */
+  coachMax?: number;
+  /** Courts used (defaults to 1) */
+  courtCount?: number;
+  /** Suggested session length in minutes — prefills the end time */
+  defaultDurationMin?: number;
+  /** Notion icon shown next to the event title */
+  iconName?: string;
+  iconColor?: string;
 }
 
 export const PRODUCTS: ProductMeta[] = [
-  { key: "private_lesson", label: "Private Lesson", code: "pl", titleCode: "PL", needsCoach: true, ratio: true, capacityMin: 1, capacityMax: 4 },
-  { key: "open_lesson", label: "Open Lessons", code: "ol", titleCode: "OL", needsCoach: true, ratio: true, capacityMin: 2, capacityMax: 4 },
-  { key: "hybrid_lesson", label: "Hybrid Lessons", code: "hl", titleCode: "HL", needsCoach: true, ratio: true, capacityMin: 5, capacityMax: 8 },
-  { key: "play_with_coach", label: "Play with Coach", code: "pc", titleCode: "PwC", needsCoach: true, ratio: false, capacityMin: 1, capacityMax: 4 },
-  { key: "match_with_coach", label: "Match with Coach", code: null, titleCode: "MwC", needsCoach: true, ratio: false, capacityMin: 1, capacityMax: 4 },
-  { key: "clinic", label: "Clinic", code: null, titleCode: "CL", needsCoach: false, ratio: false, capacityMin: 1, capacityMax: 99 },
-  { key: "player_academy", label: "Player Academy", code: "pa", titleCode: "PA", needsCoach: false, ratio: false, capacityMin: 1, capacityMax: 99 },
-  { key: "coaches_academy", label: "Coaches Academy", code: "ca", titleCode: "CA", needsCoach: false, ratio: false, capacityMin: 1, capacityMax: 99 },
-  { key: "beat_the_coach", label: "Beat the Coach", code: "bc", titleCode: "BtC", needsCoach: true, ratio: false, capacityMin: 1, capacityMax: 8 },
-  { key: "tacit_socials", label: "Tacit Socials", code: "ts", titleCode: "TS", needsCoach: false, ratio: false, capacityMin: 1, capacityMax: 99 },
-  { key: "mini_tournaments", label: "Mini Tournaments", code: "mt", titleCode: "MT", needsCoach: false, ratio: false, capacityMin: 1, capacityMax: 99 },
+  { key: "private_lesson", label: "Private Lesson", code: "pl", titleCode: "PL", needsCoach: true, ratio: true, capacityMin: 1, capacityMax: 4, coachMax: 1, iconName: "baseball", iconColor: "yellow" },
+  { key: "open_lesson", label: "Open Lessons", code: "ol", titleCode: "OL", needsCoach: true, ratio: true, capacityMin: 1, capacityMax: 4, coachMax: 1, iconName: "baseball", iconColor: "yellow" },
+  { key: "hybrid_lesson", label: "Hybrid Lessons", code: "hl", titleCode: "HL", needsCoach: true, ratio: true, capacityMin: 1, capacityMax: 8, coachMax: 1, courtCount: 2, defaultDurationMin: 120, iconName: "baseball", iconColor: "yellow" },
+  { key: "play_with_coach", label: "Play with Coach", code: "pwc", titleCode: "PwC", needsCoach: true, ratio: false, capacityMin: 1, capacityMax: 99, iconName: "gift", iconColor: "gray" },
+  { key: "match_with_coach", label: "Match with Coach", code: "mwc", titleCode: "MwC", needsCoach: true, ratio: false, capacityMin: 1, capacityMax: 99, iconName: "gift", iconColor: "gray" },
+  { key: "clinic", label: "Clinic", code: null, titleCode: "CL", needsCoach: false, ratio: false, capacityMin: 1, capacityMax: 99, iconName: "baseball", iconColor: "yellow" },
+  { key: "player_academy", label: "Player Academy", code: "pa", titleCode: "PA", needsCoach: true, ratio: false, capacityMin: 1, capacityMax: 4, coachMin: 1, coachMax: 2, defaultDurationMin: 90, iconName: "calendar", iconColor: "blue" },
+  { key: "coaches_academy", label: "Coaches Academy", code: "ca", titleCode: "CA", needsCoach: true, ratio: false, capacityMin: 1, capacityMax: 10, coachMin: 1, coachMax: 2, iconName: "calendar", iconColor: "green" },
+  { key: "beat_the_coach", label: "Beat the Coach", code: "btc", titleCode: "BtC", needsCoach: true, ratio: false, capacityMin: 1, capacityMax: 99, coachMin: 2, iconName: "gift", iconColor: "gray" },
+  { key: "tacit_socials", label: "Tacit Socials", code: "ts", titleCode: "TS", needsCoach: false, ratio: false, capacityMin: 1, capacityMax: 99, iconName: "gift", iconColor: "gray" },
+  { key: "mini_tournaments", label: "Mini Tournaments", code: "mt", titleCode: "MT", needsCoach: false, ratio: false, capacityMin: 1, capacityMax: 99, iconName: "gift", iconColor: "gray" },
+  { key: "padel_foundations", label: "Padel Foundations", code: "pf", titleCode: "PF", needsCoach: true, ratio: false, capacityMin: 6, capacityMax: 8, coachMin: 2, courtCount: 2, defaultDurationMin: 120, iconName: "gift", iconColor: "gray" },
+  { key: "racquet_transition", label: "Racquet Transition Programmes", code: "rtp", titleCode: "RTP", needsCoach: true, ratio: false, capacityMin: 2, capacityMax: 4, defaultDurationMin: 120, iconName: "gift", iconColor: "gray" },
+  { key: "childrens_programme", label: "Children's Programme", code: "cp", titleCode: "CP", needsCoach: true, ratio: false, capacityMin: 4, capacityMax: 6, defaultDurationMin: 60, iconName: "gift", iconColor: "gray" },
+  { key: "makeup_session", label: "Make-up Session", code: null, titleCode: "MU", needsCoach: true, ratio: false, capacityMin: 1, capacityMax: 10, coachMin: 1, coachMax: 1, defaultDurationMin: 90, iconName: "gift", iconColor: "gray" },
 ];
 
 export const productMeta = (key: string): ProductMeta | undefined =>
@@ -65,8 +84,10 @@ export const OFFERINGS: Offering[] = [
   },
   {
     key: "social_events",
-    label: "Social & Events",
-    products: ["tacit_socials", "mini_tournaments", "play_with_coach", "beat_the_coach"],
+    label: "Social & Promotional Events",
+    products: ["tacit_socials", "mini_tournaments", "play_with_coach",
+      "beat_the_coach", "padel_foundations", "racquet_transition", "childrens_programme",
+      "makeup_session"],
   },
   {
     key: "academies",
@@ -76,12 +97,18 @@ export const OFFERINGS: Offering[] = [
   {
     key: "legacy",
     label: "Legacy",
-    products: ["clinic", "match_with_coach"],
+    products: ["match_with_coach", "clinic"],
   },
 ];
 
+// event_type values that aren't product keys still belong to an offering family
+const EVENT_TYPE_OFFERING: Record<string, Offering["key"]> = {
+  promo: "social_events",
+};
+
 export const offeringOf = (productKey: string): Offering | undefined =>
-  OFFERINGS.find((o) => o.products.includes(productKey as ProductKey));
+  OFFERINGS.find((o) => o.products.includes(productKey as ProductKey)) ??
+  OFFERINGS.find((o) => o.key === EVENT_TYPE_OFFERING[productKey]);
 
 const MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -113,6 +140,12 @@ export function buildEventTitle(opts: {
   studentName?: string;
   capacity: number;
   scheduledStart: string; // ISO
+  /** Academy cohort month `YYYY-MM` — used in PA/CA titles (`Dec26`) */
+  academyMonth?: string;
+  /** PA group slot, e.g. `AM1` — appended to the academy-month title */
+  groupSlot?: string;
+  /** Make-up sessions: which academy the session makes up for */
+  makeupAcademy?: "PA" | "CA";
 }): string {
   const meta = productMeta(opts.productKey);
   if (!meta) return "";
@@ -125,12 +158,19 @@ export function buildEventTitle(opts: {
     // PL / OL / HL
     return join(meta.titleCode, `1:${opts.capacity}`, coach, venue, dt);
   }
+  if (meta.key === "makeup_session") {
+    // Promo Event: PA · ELP-F · 09Dec26 · PM3 · MU (date only, slot carries the time)
+    const d = dt.replace(/ \d{2}:\d{2}$/, "");
+    return join(`Promo Event: ${opts.makeupAcademy ?? "PA"}`, venue, d, opts.groupSlot ?? "", "MU");
+  }
+  if (meta.key === "player_academy" || meta.key === "coaches_academy") {
+    const [y, m] = (opts.academyMonth ?? "").split("-");
+    const monthLabel = m ? `${MONTH_ABBR[parseInt(m, 10) - 1]}${y.slice(2)}` : "";
+    return join(meta.titleCode, venue, monthLabel, opts.groupSlot ?? "", monthLabel || opts.groupSlot ? "" : (opts.studentName ?? ""));
+  }
   if (meta.needsCoach) {
     // PwC / MwC / BtC
     return join(meta.titleCode, coach, venue, dt);
-  }
-  if (meta.key === "player_academy") {
-    return join(meta.titleCode, venue, opts.studentName ?? "");
   }
   // CL / CA / TS / MT
   return join(meta.titleCode, venue, dt);
@@ -145,6 +185,8 @@ export function isConventionTitle(title: string, productKey: string): boolean {
   const venue = `[A-Z]{2,}(-[A-Z])?`;
   if (meta.ratio)
     return new RegExp(`^${meta.titleCode} · 1:\\d+ · .+ · ${venue}${dateTail}`).test(title);
+  if (meta.key === "player_academy" || meta.key === "coaches_academy")
+    return true;
   if (meta.needsCoach)
     return new RegExp(`^${meta.titleCode} · .+ · ${venue}${dateTail}`).test(title);
   return new RegExp(`^${meta.titleCode} · ${venue}${dateTail}`).test(title);

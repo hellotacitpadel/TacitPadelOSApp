@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { deleteEvent, updateEvent, type EventPersonHit } from "@/app/admin-panel/(modules)/events/actions";
+import { deleteEvent, getEventDeleteImpact, updateEvent, type EventPersonHit } from "@/app/admin-panel/(modules)/events/actions";
 import { PersonPicker } from "@/components/dashboard/event-new";
 import { DateField, TimeField } from "@/components/dashboard/date-time-picker";
 import { SelectField, MultiSelectField } from "@/components/dashboard/select-field";
@@ -13,6 +13,9 @@ import { productMeta } from "@/lib/finance";
 const STATUSES = [
   "inbox", "pending", "confirmed", "rearrange", "payment_processing", "cancelled",
 ];
+
+const idrFmt = (n: number) =>
+  `Rp ${(n * 1000).toLocaleString("id-ID", { maximumFractionDigits: 0 })}`;
 
 export interface CourtOption {
   id: string;
@@ -30,7 +33,6 @@ export default function EventActions({
   courtId,
   capacity,
   courts,
-  hasChildren,
   eventType,
   initialCoaches,
   initialStudents,
@@ -48,7 +50,6 @@ export default function EventActions({
   courtId: string | null;
   capacity: number;
   courts: CourtOption[];
-  hasChildren: boolean;
   eventType: string | null;
   initialCoaches: EventPersonHit[];
   initialStudents: EventPersonHit[];
@@ -60,6 +61,12 @@ export default function EventActions({
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mode, setMode] = useState<"menu" | "edit" | "delete">("menu");
+  const [impact, setImpact] = useState<{
+    subEvents: { id: string; title: string; status: string | null }[];
+    sales: { id: string; title: string; status: string | null; final_charged_price_idr: number | null }[];
+    ledger: { id: string; item: string; signed_amount_idr: number | null }[];
+    invoices: { id: string; title: string }[];
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -87,7 +94,13 @@ export default function EventActions({
     return () => document.removeEventListener("mousedown", close);
   }, [menuOpen]);
 
-  const close = () => { setMode("menu"); setError(null); };
+  const close = () => { setMode("menu"); setImpact(null); setError(null); };
+
+  async function openDelete() {
+    setMode("delete");
+    const res = await getEventDeleteImpact(eventId);
+    if (res.impact) setImpact(res.impact);
+  }
 
   function save() {
     startTransition(async () => {
@@ -223,9 +236,40 @@ export default function EventActions({
       <p className="font-body text-sm text-brand-navy">
         Delete <span className="font-semibold">{title}</span>?
       </p>
+      {impact ? (
+        <ul className="space-y-1.5 font-body text-xs text-brand-grey">
+          {impact.subEvents.length > 0 && (
+            <li className="text-red-600">
+              {impact.subEvents.length} sub-event{impact.subEvents.length === 1 ? "" : "s"}
+              {impact.subEvents.length <= 3 &&
+                ` — ${impact.subEvents.map((s) => s.title).join(", ")}`}
+            </li>
+          )}
+          {impact.sales.length > 0 && (
+            <li className="text-red-600">
+              {impact.sales.length} sale{impact.sales.length === 1 ? "" : "s"}
+              {impact.sales.length <= 3 &&
+                ` — ${impact.sales.map((s) => s.title).join(", ")}`}
+            </li>
+          )}
+          {impact.ledger.length > 0 && (
+            <li className="text-red-600">
+              {impact.ledger.length} ledger entr{impact.ledger.length === 1 ? "y" : "ies"} —{" "}
+              {idrFmt(impact.ledger.reduce((sum, l) => sum + (l.signed_amount_idr ?? 0), 0))}
+            </li>
+          )}
+          {impact.invoices.map((inv) => (
+            <li key={inv.id} className="text-red-600">
+              Removed from invoice — {inv.title}
+            </li>
+          ))}
+          <li>Event links (students, coaches, clubs, orgs, areas) + audit history</li>
+        </ul>
+      ) : (
+        <p className="font-body text-xs text-brand-grey">Checking what this affects…</p>
+      )}
       <p className="font-body text-xs text-brand-grey">
-        Junction links (students, coaches, sales links) and its audit history are removed with it.
-        {hasChildren && " This event has sub-events — deletion will be blocked until they're removed."}
+        This is permanent and can't be undone.
       </p>
     </div>
   );
@@ -260,7 +304,7 @@ export default function EventActions({
               Edit event
             </button>
             <button
-              onClick={() => { setMenuOpen(false); setMode("delete"); }}
+              onClick={() => { setMenuOpen(false); openDelete(); }}
               className="w-full text-left px-3 py-2 rounded-xl font-body text-[13px] text-red-600 hover:bg-red-50"
             >
               Delete event
@@ -304,7 +348,7 @@ export default function EventActions({
                 {error && <p className="mb-3 font-body text-xs text-red-600">{error}</p>}
                 <button
                   onClick={mode === "edit" ? save : remove}
-                  disabled={pending}
+                  disabled={pending || (mode === "delete" && !impact)}
                   className={`w-full py-3.5 rounded-2xl font-body font-semibold text-white
                     disabled:opacity-50 active:scale-[0.99] transition
                     ${mode === "edit" ? "bg-brand-burgundy" : "bg-red-600"}`}
@@ -338,7 +382,7 @@ export default function EventActions({
                 {error && <p className="mt-3 font-body text-xs text-red-600">{error}</p>}
                 <button
                   onClick={mode === "edit" ? save : remove}
-                  disabled={pending}
+                  disabled={pending || (mode === "delete" && !impact)}
                   className={`mt-5 w-full py-3.5 rounded-2xl font-body font-semibold text-white
                     disabled:opacity-50 active:scale-[0.99] transition
                     ${mode === "edit" ? "bg-brand-burgundy" : "bg-red-600"}`}

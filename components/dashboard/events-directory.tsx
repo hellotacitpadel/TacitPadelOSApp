@@ -4,8 +4,9 @@ import Link from "next/link";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import NotionIcon from "./notion-icon";
+import NotionIcon, { notionColors } from "./notion-icon";
 import { offeringOf } from "@/lib/finance";
+import { EventsHourGrid } from "./events-calendar";
 
 export interface DirectoryEvent {
   id: string;
@@ -28,11 +29,14 @@ export interface DirectoryEvent {
   club_acronyms: string[];
   parent_id: string | null;
   parent_title: string | null;
+  parent_icon_name: string | null;
+  parent_icon_color: string | null;
   created_at: string | null;
   updated_at: string | null;
   created_by_name: string | null;
   updated_by_name: string | null;
   coach_levels: string[];
+  sales: { id: string; title: string; status: string | null }[];
 }
 
 const TZ = "Asia/Jakarta"; // WIB — Tacit Padel operates in Jakarta
@@ -112,6 +116,8 @@ const TYPE_LABELS: Record<string, string> = {
   tacit_socials: "Tacit Socials",
   mini_tournaments: "Mini Tournaments",
   padel_foundations: "Padel Foundations",
+  racquet_transition: "Racquet Transition Programmes",
+  childrens_programme: "Children's Programme",
   overseas_club: "Overseas Club",
   promo: "Promo",
 };
@@ -124,8 +130,9 @@ const dateFmt = new Intl.DateTimeFormat("en-GB", {
 const TABLE_COLS = [
   { key: "event", label: "Event", w: 300, locked: true },
   { key: "parent", label: "Parent Event", w: 170 },
-  { key: "sub", label: "Sub Event", w: 96 },
-  { key: "offering", label: "Offering", w: 130 },
+  { key: "sub", label: "Sub Event", w: 200 },
+  { key: "sales", label: "Sales", w: 200 },
+  { key: "offering", label: "Offering", w: 175 },
   { key: "scheduled", label: "Scheduled", w: 140 },
   { key: "status", label: "Status", w: 120 },
   { key: "orgs", label: "Organisations", w: 160 },
@@ -151,10 +158,13 @@ const GROUP_OPTIONS = [
   { value: "status", label: "Status" },
   { value: "offering", label: "Offering" },
   { value: "areas", label: "Areas" },
+  { value: "coaches", label: "Coaches" },
 ] as const;
 
 // ---- Shared view prefs: order / hidden / widths / group-by / view menu ----
 interface TablePrefs {
+  layout: "table" | "calendar";
+  setLayout: React.Dispatch<React.SetStateAction<"table" | "calendar">>;
   colOrder: ColKey[];
   setColOrder: React.Dispatch<React.SetStateAction<ColKey[]>>;
   hiddenCols: ColKey[];
@@ -186,6 +196,7 @@ const DEFAULT_HIDDEN = TABLE_COLS.filter(
 ).map((c) => c.key);
 
 export function TablePrefsProvider({ children }: { children: React.ReactNode }) {
+  const [layout, setLayout] = useState<"table" | "calendar">("table");
   const [colOrder, setColOrder] = useState<ColKey[]>(() => TABLE_COLS.map((c) => c.key));
   const [hiddenCols, setHiddenCols] = useState<ColKey[]>(DEFAULT_HIDDEN);
   const [colWidths, setColWidths] = useState<Record<string, number>>(() =>
@@ -219,6 +230,7 @@ export function TablePrefsProvider({ children }: { children: React.ReactNode }) 
         }
         if (p.widths) setColWidths((w) => ({ ...w, ...p.widths }));
         if (p.groupBy) setGroupBy(p.groupBy);
+        if (p.layout === "calendar" || p.layout === "table") setLayout(p.layout);
       }
     } catch { /* ignore corrupt prefs */ }
     setPrefsLoaded(true);
@@ -227,9 +239,9 @@ export function TablePrefsProvider({ children }: { children: React.ReactNode }) 
     if (!prefsLoaded) return;
     localStorage.setItem(
       LS_KEY,
-      JSON.stringify({ order: colOrder, hidden: hiddenCols, widths: colWidths, groupBy })
+      JSON.stringify({ order: colOrder, hidden: hiddenCols, widths: colWidths, groupBy, layout })
     );
-  }, [colOrder, hiddenCols, colWidths, groupBy, prefsLoaded]);
+  }, [colOrder, hiddenCols, colWidths, groupBy, layout, prefsLoaded]);
 
   const reorderTo = (targetKey: ColKey) => {
     setColOrder((prev) => {
@@ -279,6 +291,7 @@ export function TablePrefsProvider({ children }: { children: React.ReactNode }) 
   return (
     <TablePrefsCtx.Provider
       value={{
+        layout, setLayout,
         colOrder, setColOrder, hiddenCols, setHiddenCols, colWidths, setColWidths,
         groupBy, setGroupBy, viewOpen, setViewOpen, dragging, dragKey, startColDrag,
       }}
@@ -295,7 +308,7 @@ export default function EventsDirectory({
 }) {
   const router = useRouter();
   const {
-    hiddenCols, colWidths, setColWidths, groupBy, dragging, startColDrag, colOrder,
+    layout, hiddenCols, colWidths, setColWidths, groupBy, dragging, startColDrag, colOrder,
   } = useTablePrefs();
 
   const visibleCols = colOrder.filter((k) => !hiddenCols.includes(k));
@@ -316,18 +329,41 @@ export default function EventsDirectory({
     window.addEventListener("pointerup", onUp);
   };
 
+  // Client-side pagination — the server sends every row; we reveal 50 at a
+  // time via a scroll sentinel so the URL never needs ?page=.
+  const PAGE = 50;
+  const [shown, setShown] = useState(PAGE);
+  useEffect(() => setShown(PAGE), [events]);
+  const hasMore = shown < events.length;
+  // Sentinels live inside each scrollable view (desktop table + mobile list);
+  // the observer watches whichever is rendered.
+  const sentinelsRef = useRef<HTMLElement[]>([]);
+  const addSentinel = (el: HTMLElement | null) => {
+    if (el && !sentinelsRef.current.includes(el)) sentinelsRef.current.push(el);
+  };
+  useEffect(() => {
+    if (!hasMore) return;
+    const obs = new IntersectionObserver(
+      (es) => { if (es.some((e) => e.isIntersecting)) setShown((s) => s + PAGE); },
+      { rootMargin: "400px" }
+    );
+    sentinelsRef.current.forEach((el) => obs.observe(el));
+    return () => obs.disconnect();
+  }, [hasMore, shown]);
+  const loadMore = () => setShown((s) => s + PAGE);
+
   // iOS Calendar/Reminders-style date sections — grouped in the order
   // events arrive (sorted upstream), so "upcoming" shows Today first
   const sections = useMemo(() => {
     const map = new Map<string, DirectoryEvent[]>();
-    for (const e of events) {
+    for (const e of events.slice(0, shown)) {
       const k = e.scheduled_start ? dayKeyOf(e.scheduled_start) : "unscheduled";
       const arr = map.get(k) ?? [];
       arr.push(e);
       map.set(k, arr);
     }
     return [...map.entries()];
-  }, [events]);
+  }, [events, shown]);
 
   const statusPill = (s: string) => (
     <span
@@ -357,14 +393,17 @@ export default function EventsDirectory({
 
   // Group-by: partition top-level rows into labeled sections (order preserved)
   const groups = useMemo(() => {
-    if (groupBy === "none") return [{ key: "all", label: null as string | null, items: topLevel }];
+    const paged = topLevel.slice(0, shown);
+    if (groupBy === "none") return [{ key: "all", label: null as string | null, items: paged }];
     const m = new Map<string, DirectoryEvent[]>();
-    for (const e of topLevel) {
+    for (const e of paged) {
       // Multi-relation group-by: an event appears in each of its area groups (Notion semantics)
       const keys =
         groupBy === "areas"
           ? (e.areas.length ? e.areas : ["No area"])
-          : [
+          : groupBy === "coaches"
+            ? (e.coaches.length ? e.coaches : ["No coach"])
+            : [
               groupBy === "date"
                 ? e.scheduled_start ? dayKeyOf(e.scheduled_start) : "unscheduled"
                 : groupBy === "status"
@@ -385,7 +424,7 @@ export default function EventsDirectory({
             : key,
       items,
     }));
-  }, [topLevel, groupBy]);
+  }, [topLevel, groupBy, shown]);
 
   const onHeaderDown = (key: ColKey, ev: React.PointerEvent) => {
     if ("locked" in COL_BY_KEY[key] && COL_BY_KEY[key].locked) return;
@@ -413,13 +452,15 @@ export default function EventsDirectory({
   const wrap = (c: React.ReactNode) => (
     <span className="block line-clamp-2 leading-5 min-w-0">{c}</span>
   );
-  // Relation cells render one entry per line, Notion-style
-  const lines = (names: string[]) =>
+  // Relation cells render one entry per line, Notion-style, with the
+  // entity's page icon (person / building / puzzle — orange like Notion)
+  const lines = (names: string[], icon?: string) =>
     names.length === 0
       ? "—"
       : names.map((n, i) => (
-          <span key={i} className="block truncate leading-5">
-            {n}
+          <span key={i} className="flex items-center gap-1.5 leading-5 min-w-0">
+            {icon && <NotionIcon name={icon} color="orange" size={13} />}
+            <span className="truncate min-w-0">{n}</span>
           </span>
         ));
   const renderRow = (e: DirectoryEvent, depth: number): React.ReactNode => {
@@ -453,7 +494,7 @@ export default function EventsDirectory({
             ) : (
               <span className="w-5 shrink-0" />
             )}
-            <NotionIcon name={e.icon_name} color={e.icon_color} size={14} chip />
+            <NotionIcon name={e.icon_name} color={e.icon_color} size={16} />
             <span className="font-body text-[13px] font-medium text-brand-navy
               leading-5 line-clamp-2 min-w-0">
               {depth === 0 && e.parent_id && "↳ "}
@@ -462,15 +503,79 @@ export default function EventsDirectory({
           </span>
         </td>
       ),
-      parent: <td key="parent" className={td}>{wrap(e.parent_title ? clean(e.parent_title) : "—")}</td>,
+      parent: (
+        <td key="parent" className={td}>
+          {e.parent_id && e.parent_title ? (
+            <Link
+              href={`/admin-panel/events/${e.parent_id}`}
+              onClick={(ev) => ev.stopPropagation()}
+              className="flex items-center gap-1.5 leading-5 font-medium text-brand-navy
+                hover:text-brand-burgundy hover:underline min-w-0"
+            >
+              <NotionIcon name={e.parent_icon_name} color={e.parent_icon_color} size={16} />
+              <span className="line-clamp-2 min-w-0">{clean(e.parent_title)}</span>
+            </Link>
+          ) : "—"}
+        </td>
+      ),
       sub: (
-        <td key="sub" className={`${td} text-brand-navy tabular-nums`}>
-          {e.children || "—"}
+        <td key="sub" className={td}>
+          {kids.length === 0
+            ? "—"
+            : kids.map((k) => (
+                <Link
+                  key={k.id}
+                  href={`/admin-panel/events/${k.id}`}
+                  onClick={(ev) => ev.stopPropagation()}
+                  className="flex items-center gap-1.5 leading-5 font-medium text-brand-navy
+                    hover:text-brand-burgundy hover:underline"
+                >
+                  <NotionIcon name={k.icon_name} color={k.icon_color} size={16} />
+                  <span className="truncate min-w-0">{clean(k.title)}</span>
+                </Link>
+              ))}
+        </td>
+      ),
+      sales: (
+        <td key="sales" className={td}>
+          {e.sales.length === 0
+            ? "—"
+            : e.sales.map((s) => (
+                <Link
+                  key={s.id}
+                  href={`/admin-panel/sales/${s.id}`}
+                  onClick={(ev) => ev.stopPropagation()}
+                  className="flex items-center gap-1.5 leading-5 font-medium text-brand-navy
+                    hover:text-brand-burgundy hover:underline"
+                >
+                  <NotionIcon name="barcode" color="brown" size={16} />
+                  <span className="truncate min-w-0">{clean(s.title)}</span>
+                </Link>
+              ))}
         </td>
       ),
       offering: (
-        <td key="offering" className={td}>
-          {wrap((e.event_type && offeringOf(e.event_type)?.label) ?? "—")}
+        <td key="offering" className="px-4 py-2.5 align-top overflow-hidden">
+          {(() => {
+            const off = e.event_type ? offeringOf(e.event_type) : undefined;
+            if (!off) return wrap("—");
+            const cls: Record<string, string> = {
+              lessons: "bg-brand-burgundy/10 text-brand-burgundy",
+              social_events: "bg-brand-yellow/25 text-brand-burgundy",
+              academies: "bg-brand-navy/10 text-brand-navy",
+              legacy: "bg-brand-grey/10 text-brand-grey",
+            };
+            return (
+              <span
+                title={off.label}
+                className={`inline-block max-w-full truncate font-body text-[11px] px-2.5 py-1
+                  rounded-full whitespace-nowrap align-middle
+                  ${cls[off.key] ?? "bg-brand-grey/10 text-brand-grey"}`}
+              >
+                {off.label}
+              </span>
+            );
+          })()}
         </td>
       ),
       scheduled: (
@@ -486,7 +591,14 @@ export default function EventsDirectory({
       status: <td key="status" className="px-4 py-2.5 align-top overflow-hidden">{statusPill(e.status)}</td>,
       orgs: (
         <td key="orgs" className={td}>
-          {lines(e.organisations)}
+          {e.organisations.length === 0
+            ? "—"
+            : e.organisations.map((n, i) => (
+                <span key={i} className="flex items-start gap-1.5 leading-5 min-w-0">
+                  <NotionIcon name="building" color="orange" size={13} className="mt-0.5" />
+                  <span className="line-clamp-2 min-w-0">{n}</span>
+                </span>
+              ))}
         </td>
       ),
       venue: (
@@ -496,17 +608,17 @@ export default function EventsDirectory({
       ),
       areas: (
         <td key="areas" className={td}>
-          {lines(e.areas)}
+          {lines(e.areas, "puzzle")}
         </td>
       ),
       coaches: (
         <td key="coaches" className={td}>
-          {lines(e.coaches)}
+          {lines(e.coaches, "person")}
         </td>
       ),
       students: (
         <td key="students" className={td}>
-          {lines(e.student_names)}
+          {lines(e.student_names, "person")}
         </td>
       ),
       coach_level: (
@@ -548,6 +660,8 @@ export default function EventsDirectory({
       </React.Fragment>
     );
   };
+
+  if (layout === "calendar") return <EventsCalendar events={events} />;
 
   return (
     <>
@@ -628,6 +742,16 @@ export default function EventsDirectory({
       {events.length === 0 && (
         <p className="px-4 py-10 text-center font-body text-sm text-brand-grey">No events.</p>
       )}
+      {hasMore && (
+        <button
+          ref={addSentinel}
+          onClick={loadMore}
+          className="w-full py-3 text-center font-body text-xs text-brand-grey
+            hover:text-brand-burgundy transition-colors"
+        >
+          Loading more…
+        </button>
+      )}
       </div>
     </div>
 
@@ -700,6 +824,16 @@ export default function EventsDirectory({
           </div>
         </div>
       ))}
+      {hasMore && (
+        <button
+          ref={addSentinel}
+          onClick={loadMore}
+          className="w-full py-4 text-center font-body text-xs text-brand-grey
+            hover:text-brand-burgundy transition-colors"
+        >
+          Loading more…
+        </button>
+      )}
     </motion.div>
     </>
   );
@@ -863,6 +997,394 @@ export function TableViewMenu() {
               </div>
             </div>
           </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Notion-style layout switcher — Table / Calendar. */
+export function LayoutSwitcher() {
+  const { layout, setLayout } = useTablePrefs();
+  const opts = [
+    ["table", "Table"],
+    ["calendar", "Calendar"],
+  ] as const;
+  return (
+    <div className="flex rounded-full bg-brand-navy/5 border border-brand-navy/10 p-0.5">
+      {opts.map(([k, label]) => (
+        <button
+          key={k}
+          type="button"
+          onClick={() => setLayout(k)}
+          className={`min-h-[32px] px-3.5 rounded-full font-body text-[12px] font-medium
+            transition-all active:scale-95
+            ${layout === k
+              ? "bg-white text-brand-navy shadow-sm"
+              : "text-brand-grey hover:text-brand-navy"}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Compact ⋯ menu housing the Table/Calendar layout switch — used on mobile. */
+export function LayoutMenu() {
+  const { layout, setLayout } = useTablePrefs();
+  const [open, setOpen] = useState(false);
+  const opts = [
+    ["table", "Table"],
+    ["calendar", "Calendar"],
+  ] as const;
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label="Layout options"
+        className="w-9 h-9 rounded-full flex items-center justify-center border
+          bg-brand-navy/5 text-brand-navy border-brand-navy/10
+          hover:bg-brand-navy/10 transition-all active:scale-95"
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="19" cy="12" r="1.9" />
+        </svg>
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-[70]" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 top-11 z-[80] w-[190px] bg-white rounded-2xl
+            border border-brand-grey/15 shadow-2xl p-2">
+            <p className="px-3 pt-1.5 pb-1 font-body text-[10px] font-semibold uppercase
+              tracking-wider text-brand-grey">
+              Layout
+            </p>
+            <div className="rounded-xl bg-brand-off-white/70 divide-y divide-brand-grey/10 overflow-hidden">
+              {opts.map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => { setLayout(k); setOpen(false); }}
+                  className={`w-full flex items-center justify-between px-4 py-2.5
+                    font-body text-[13px] text-left transition-colors
+                    ${layout === k
+                      ? "text-brand-navy font-medium bg-brand-burgundy/5"
+                      : "text-brand-navy/70 hover:bg-brand-navy/5"}`}
+                >
+                  {label}
+                  {layout === k && (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"
+                      strokeLinejoin="round" className="text-brand-burgundy">
+                      <path d="M5 13l4 4L19 7" />
+                    </svg>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Notion-style calendar — Month grid + Week/Day hour views, events placed by scheduled day (WIB). */
+function EventsCalendar({ events }: { events: DirectoryEvent[] }) {
+  // Month cursor + selected day as WIB dates (avoids TZ drift — all key math is UTC)
+  const todayKey = dayKey.format(new Date());
+  const [view, setView] = useState<"month" | "week" | "day">(() =>
+    typeof window !== "undefined" && window.innerWidth < 640 ? "day" : "month"
+  );
+  const [cursor, setCursor] = useState(() => new Date()); // week/day anchor
+  const [ym, setYm] = useState(() => ({
+    y: parseInt(todayKey.slice(0, 4), 10),
+    m: parseInt(todayKey.slice(5, 7), 10) - 1,
+  }));
+  const [selectedDay, setSelectedDay] = useState<string | null>(todayKey);
+  const [expandedDay, setExpandedDay] = useState<string | null>(null);
+
+  const byDay = useMemo(() => {
+    const m = new Map<string, DirectoryEvent[]>();
+    for (const e of events) {
+      if (!e.scheduled_start) continue;
+      const k = dayKeyOf(e.scheduled_start);
+      m.set(k, [...(m.get(k) ?? []), e]);
+    }
+    for (const a of m.values())
+      a.sort((x, y) => (x.scheduled_start ?? "").localeCompare(y.scheduled_start ?? ""));
+    return m;
+  }, [events]);
+  const { y, m } = ym;
+  const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" })
+    .format(new Date(Date.UTC(y, m, 1)));
+  const first = Date.UTC(y, m, 1);
+  const startDow = new Date(first).getUTCDay(); // Sunday-first like iOS/Notion
+  const daysInMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const weeks = Math.ceil((startDow + daysInMonth) / 7);
+  const cells = Array.from({ length: weeks * 7 }, (_, i) => {
+    const d = new Date(first + (i - startDow) * 86400000);
+    return {
+      key: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`,
+      day: d.getUTCDate(),
+      inMonth: d.getUTCMonth() === m,
+    };
+  });
+
+  const nav = (d: number) =>
+    setYm(({ y, m }) => {
+      const t = new Date(Date.UTC(y, m + d, 1));
+      return { y: t.getUTCFullYear(), m: t.getUTCMonth() };
+    });
+  const jumpToday = () => {
+    setYm({ y: parseInt(todayKey.slice(0, 4), 10), m: parseInt(todayKey.slice(5, 7), 10) - 1 });
+    setSelectedDay(todayKey);
+  };
+
+  // Week (Mon-start) / Day ranges for the hour-grid views
+  const calDays = useMemo(() => {
+    if (view === "day") return [cursor];
+    const dow = (cursor.getDay() + 6) % 7; // Mon=0
+    const mon = new Date(cursor);
+    mon.setDate(cursor.getDate() - dow);
+    return Array.from({ length: 7 }, (_, i) => {
+      const x = new Date(mon);
+      x.setDate(mon.getDate() + i);
+      return x;
+    });
+  }, [view, cursor]);
+  const calMonthFmt = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
+  const periodLabel =
+    view === "month"
+      ? monthName
+      : calMonthFmt.format(calDays[0]) === calMonthFmt.format(calDays[calDays.length - 1])
+        ? calMonthFmt.format(calDays[0])
+        : `${calMonthFmt.format(calDays[0])} – ${calMonthFmt.format(calDays[calDays.length - 1])}`;
+  const shiftPeriod = (d: number) => {
+    if (view === "month") return nav(d);
+    const c = new Date(cursor);
+    c.setDate(c.getDate() + d * (view === "week" ? 7 : 1));
+    setCursor(c);
+  };
+  const goToday = () => (view === "month" ? jumpToday() : setCursor(new Date()));
+
+  // Apple-style event bar: tinted pill, colored dot, time + title
+  const tintOf = (c: string | null) => notionColors[c ?? "gray"] ?? notionColors.gray;
+  const chip = (e: DirectoryEvent) => {
+    const tint = tintOf(e.icon_color);
+    return (
+      <Link
+        key={e.id}
+        href={`/admin-panel/events/${e.id}`}
+        title={clean(e.title)}
+        style={{ backgroundColor: `${tint}14` }}
+        className="group/chip flex items-center gap-1.5 rounded-lg px-1.5 py-[5px] min-w-0
+          hover:brightness-95 active:brightness-90 transition-all"
+      >
+        <span
+          className="w-[6px] h-[6px] rounded-full shrink-0"
+          style={{ backgroundColor: tint }}
+        />
+        <span className="font-body text-[11px] font-medium leading-4 text-brand-navy
+          min-w-0 truncate">
+          {e.scheduled_start ? `${timeFmt.format(new Date(e.scheduled_start))} ` : ""}
+          {clean(e.title)}
+        </span>
+      </Link>
+    );
+  };
+
+  const selectedEvents = selectedDay ? byDay.get(selectedDay) ?? [] : [];
+  const agendaLabel = selectedDay
+    ? selectedDay === todayKey ? "Today" : dayLabelFmt.format(new Date(`${selectedDay}T00:00:00+07:00`))
+    : null;
+
+  return (
+    <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-hidden">
+      {/* Header — period nav + Month/Week/Day options */}
+      <div className="flex items-center gap-2 px-4 py-3 border-b border-brand-grey/10 flex-wrap">
+        <p className="font-heading text-brand-navy text-[15px] tracking-wide">{periodLabel}</p>
+        <div className="flex items-center gap-1 ml-2">
+          <button type="button" onClick={() => shiftPeriod(-1)} aria-label="Previous"
+            className="w-7 h-7 rounded-full bg-brand-navy/5 text-brand-navy
+              flex items-center justify-center active:scale-95 transition-transform">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M15 6l-6 6 6 6" /></svg>
+          </button>
+          <button type="button" onClick={() => shiftPeriod(1)} aria-label="Next"
+            className="w-7 h-7 rounded-full bg-brand-navy/5 text-brand-navy
+              flex items-center justify-center active:scale-95 transition-transform">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+        </div>
+        <div className="flex p-0.5 bg-brand-grey/[0.08] rounded-xl ml-auto">
+          {(["month", "week", "day"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setView(v)}
+              className={`px-3 py-1 rounded-[10px] font-body text-[12px] capitalize
+                transition-all active:scale-[0.98]
+                ${view === v
+                  ? "bg-white text-brand-navy shadow-sm font-medium"
+                  : "text-brand-grey hover:text-brand-navy"
+                }`}
+            >
+              {v}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {view !== "month" && <EventsHourGrid events={events} days={calDays} />}
+
+      {view === "month" && (
+        <>
+      {/* ── Mobile: iOS Calendar — dot grid + day agenda ── */}
+      <div className="sm:hidden">
+        <div className="grid grid-cols-7 border-b border-brand-grey/10">
+          {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
+            <p key={i} className="py-2 text-center font-body text-[11px] font-semibold
+              text-brand-grey uppercase">
+              {d}
+            </p>
+          ))}
+        </div>
+        <div className="grid grid-cols-7 px-1 py-1">
+          {cells.map((c) => {
+            const dayEvents = byDay.get(c.key) ?? [];
+            const isToday = c.key === todayKey;
+            const isSel = c.key === selectedDay;
+            return (
+              <button
+                key={c.key}
+                type="button"
+                onClick={() => setSelectedDay(c.key)}
+                className="flex flex-col items-center py-1.5 rounded-xl transition-colors
+                  active:bg-brand-navy/5"
+              >
+                <span className={`w-8 h-8 flex items-center justify-center rounded-full
+                  font-body text-[14px] leading-none
+                  ${isToday
+                    ? "bg-brand-burgundy text-brand-off-white font-semibold"
+                    : isSel
+                      ? "bg-brand-navy text-brand-off-white"
+                      : c.inMonth ? "text-brand-navy" : "text-brand-grey/40"}`}>
+                  {c.day}
+                </span>
+                <span className="flex gap-[3px] h-[6px] mt-1 items-center">
+                  {dayEvents.slice(0, 3).map((e) => (
+                    <NotionIcon key={e.id} name={e.icon_name} color={e.icon_color} size={5} />
+                  ))}
+                  {dayEvents.length > 3 && (
+                    <span className="font-body text-[8px] leading-none text-brand-grey">+</span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {/* Agenda for the selected day */}
+        <div className="border-t border-brand-grey/10 px-4 py-3">
+          {agendaLabel && (
+            <p className="font-body text-[11px] font-semibold text-brand-grey uppercase
+              tracking-wider mb-2">
+              {agendaLabel}
+            </p>
+          )}
+          {selectedEvents.length === 0 ? (
+            <p className="font-body text-[13px] text-brand-grey/60 py-2">No events</p>
+          ) : (
+            <ul className="space-y-1.5">
+              {selectedEvents.map((e) => (
+                <li key={e.id}>
+                  <Link
+                    href={`/admin-panel/events/${e.id}`}
+                    className="flex items-center gap-2.5 rounded-xl bg-brand-off-white/70
+                      px-3 py-2.5 min-h-[44px] border border-brand-grey/10
+                      active:bg-brand-navy/5 transition-colors"
+                  >
+                    <span className="shrink-0">
+                      <NotionIcon name={e.icon_name} color={e.icon_color} size={16} />
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-body text-[13px] font-medium text-brand-navy truncate">
+                        {clean(e.title)}
+                      </span>
+                      <span className="block font-body text-[11px] text-brand-grey/70">
+                        {e.scheduled_start ? timeFmt.format(new Date(e.scheduled_start)) : ""}
+                        {e.scheduled_end ? ` – ${timeFmt.format(new Date(e.scheduled_end))}` : ""}
+                        {e.club_acronyms[0] ? ` · ${e.club_acronyms[0]}` : ""}
+                      </span>
+                    </span>
+                    <svg width="7" height="12" viewBox="0 0 8 14" fill="none"
+                      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+                      className="shrink-0 text-brand-grey/40">
+                      <path d="M1 1l6 6-6 6" />
+                    </svg>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      {/* ── Desktop: Apple Calendar-style grid ── */}
+      <div className="hidden sm:block">
+        <div className="grid grid-cols-7 px-2 pt-2 pb-1">
+          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+            <p key={d} className="text-center font-body text-[11px] font-medium
+              text-brand-grey">
+              {d}
+            </p>
+          ))}
+        </div>
+        <div className="grid grid-cols-7 border-t border-brand-grey/10">
+          {cells.map((c) => {
+            const dayEvents = byDay.get(c.key) ?? [];
+            const isToday = c.key === todayKey;
+            const isSel = c.key === selectedDay;
+            const open = expandedDay === c.key;
+            const visible = open ? dayEvents : dayEvents.slice(0, 4);
+            const more = dayEvents.length - visible.length;
+            return (
+              <div
+                key={c.key}
+                onClick={() => setSelectedDay(c.key)}
+                className={`min-h-[104px] border-b border-r border-brand-grey/[0.07]
+                  px-1.5 pt-1.5 pb-1 align-top cursor-pointer transition-colors
+                  ${isSel
+                    ? "bg-brand-burgundy/[0.04]"
+                    : c.inMonth ? "bg-white hover:bg-brand-off-white/60" : "bg-brand-off-white/40"}`}
+              >
+                <p className={`mb-1 font-body text-[12px] leading-6
+                  ${isToday
+                    ? "w-6 h-6 rounded-full bg-brand-burgundy text-brand-off-white text-center font-semibold"
+                    : c.inMonth ? "text-brand-navy pl-1" : "text-brand-grey/40 pl-1"}`}>
+                  {c.day}
+                </p>
+                <div className="space-y-[3px]">
+                  {visible.map(chip)}
+                  {more > 0 && (
+                    <button
+                      type="button"
+                      onClick={(ev) => { ev.stopPropagation(); setExpandedDay(open ? null : c.key); }}
+                      className="w-full text-left px-1.5 font-body text-[10px] text-brand-grey
+                        hover:text-brand-burgundy transition-colors"
+                    >
+                      {more} more…
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
         </>
       )}
     </div>

@@ -4,6 +4,7 @@ import { BackLink, Card, ListRow, Row, StatusPill } from "@/components/dashboard
 import NotionIcon from "@/components/dashboard/notion-icon";
 import EventActivityList from "@/components/dashboard/event-activity";
 import EventActions, { type CourtOption } from "@/components/dashboard/event-actions";
+import SaleNew from "@/components/dashboard/sale-new";
 
 const TZ = "Asia/Jakarta";
 const dateFmt = new Intl.DateTimeFormat("en-GB", {
@@ -117,7 +118,8 @@ export default async function EventDetailPage({
               {event.product_code}
             </span>
           )}
-          <span className="ml-auto">
+          <span className="ml-auto flex items-center gap-2">
+            <SaleNew eventId={event.id} eventTitle={event.title} label="Record payment" />
             <EventActions
               eventId={event.id}
               title={event.title}
@@ -128,7 +130,6 @@ export default async function EventDetailPage({
               courtId={event.court_id}
               capacity={event.capacity ?? 0}
               courts={courtOptions}
-              hasChildren={(children?.length ?? 0) > 0}
               eventType={event.event_type}
               initialCoaches={coaches}
               initialStudents={students.map((s) => ({ ...s, coach_level: null }))}

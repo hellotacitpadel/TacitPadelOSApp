@@ -245,7 +245,7 @@ for (const page of pages) {
 }
 
 // ---------- Dry-run report ----------
-const VALID_CODES = new Set(["pl", "ol", "hl", "pa", "ca", "ts", "mt", "pc", "bc", "pf", "la"]);
+const VALID_CODES = new Set(["pl", "ol", "hl", "pa", "ca", "ts", "mt", "pc", "pwc", "mwc", "bc", "btc", "pf", "la", "rtp", "cp"]);
 const badCodes = Object.keys(stats.productPrefix).filter((c) => !VALID_CODES.has(c));
 console.log("\nTitle prefixes:", JSON.stringify(stats.productPrefix));
 console.log("Event types:", JSON.stringify(stats.eventTypes));

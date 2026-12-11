@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/dashboard";
 import { BackLink, Card, ListRow, Row, StatusPill } from "@/components/dashboard/detail";
 import NotionIcon from "@/components/dashboard/notion-icon";
+import EventActivityList, { LEDGER_FIELD_LABELS } from "@/components/dashboard/event-activity";
 
 const TZ = "Asia/Jakarta";
 const dateFmt = new Intl.DateTimeFormat("en-GB", {
@@ -35,6 +36,7 @@ export default async function LedgerDetailPage({
     { data: parent },
     { data: children },
     { data: person },
+    { data: auditRows },
   ] = await Promise.all([
     supabase.from("ledger_sales").select("sales(id, title, sale_ref, status)").eq("ledger_id", entry.id),
     supabase.from("ledger_people").select("people(id, first_name, last_name)").eq("ledger_id", entry.id),
@@ -47,6 +49,7 @@ export default async function LedgerDetailPage({
     entry.person_id
       ? supabase.from("people").select("id, first_name, last_name").eq("id", entry.person_id).single()
       : Promise.resolve({ data: null }),
+    supabase.from("ledger_audit").select("id, actor, action, changes, created_at").eq("ledger_id", entry.id).order("created_at", { ascending: false }).limit(50),
   ]);
 
   const rel = <T extends { id: string }>(links: { [k: string]: unknown }[] | null, key: string) =>
@@ -59,6 +62,18 @@ export default async function LedgerDetailPage({
   const people = rel<{ id: string; first_name: string | null; last_name: string | null }>(peopleLinks, "people");
   const orgs = rel<{ id: string; name: string }>(orgLinks, "organisations");
   const areas = rel<{ id: string; name: string }>(areaLinks, "areas");
+
+  // Audit activity — same feed as the directory Audit Log tab
+  const audit = auditRows ?? [];
+  const actorIds = [...new Set(audit.map((a) => a.actor).filter(Boolean))] as string[];
+  const { data: actorPeople } = actorIds.length
+    ? await supabase.from("people").select("auth_user_id, first_name, last_name").in("auth_user_id", actorIds)
+    : { data: [] };
+  const actorName = new Map<string, string>();
+  for (const p of actorPeople ?? []) {
+    const n = [p.first_name, p.last_name].filter(Boolean).join(" ").trim();
+    if (p.auth_user_id && n) actorName.set(p.auth_user_id, n);
+  }
 
   const prices = (entry.prices ?? {}) as Record<string, number>;
   const pricesList = Object.entries(prices);
@@ -257,6 +272,13 @@ export default async function LedgerDetailPage({
               }
             />
           ))}
+        </Card>
+      )}
+
+      {/* Audit activity — Notion "Updates" equivalent */}
+      {audit.length > 0 && (
+        <Card title={`Activity (${audit.length})`}>
+          <EventActivityList items={audit} actorName={actorName} fieldLabels={LEDGER_FIELD_LABELS} />
         </Card>
       )}
     </div>

@@ -7,12 +7,11 @@ import EventActivityList from "@/components/dashboard/event-activity";
 import EventsDirectory, {
   TablePrefsProvider,
   TableViewMenu,
+  LayoutSwitcher,
+  LayoutMenu,
   type DirectoryEvent,
 } from "@/components/dashboard/events-directory";
 import EventNew from "@/components/dashboard/event-new";
-import AutoLoadMore from "@/components/dashboard/auto-load-more";
-
-const PAGE_SIZE = 50;
 const TZ = "Asia/Jakarta";
 
 const ALL_STATUSES = [
@@ -34,6 +33,9 @@ const TYPE_LABELS: Record<string, string> = {
   coaches_academy: "Coaches Academy",
   overseas_club: "Overseas Club",
   promo: "Promo",
+  padel_foundations: "Padel Foundations",
+  racquet_transition: "Racquet Transition Programmes",
+  childrens_programme: "Children's Programme",
 };
 
 function wibDay(iso: string) {
@@ -59,7 +61,6 @@ export default async function EventsPage({
     month?: string;
     period?: string;
     sort?: string;
-    page?: string;
   };
 }) {
   const { supabase, user } = await requireRole("staff");
@@ -84,13 +85,12 @@ export default async function EventsPage({
   const month = searchParams.month ?? "";
   const period = searchParams.period ?? "all";
   const sort = searchParams.sort ?? "upcoming";
-  const page = Math.max(1, parseInt(searchParams.page ?? "1", 10) || 1);
 
   // Full fetch — the hierarchy (container/session/enrollment) needs the whole
   // parent map, and ~750 rows is small enough to filter in memory.
   const [{ data: events }, { data: studentLinks }, { data: clubs }, { data: courts },
     { data: coachLinks }, { data: orgLinks }, { data: areaLinks }, { data: clubLinks },
-    { data: peopleNames },
+    { data: saleLinks }, { data: peopleNames },
     { data: auditAll }] = await Promise.all([
     supabase
       .from("events")
@@ -104,6 +104,7 @@ export default async function EventsPage({
     supabase.from("event_organisations").select("event_id, organisations(name)"),
     supabase.from("event_areas").select("event_id, areas(name)"),
     supabase.from("event_clubs").select("event_id, clubs(acronym)"),
+    supabase.from("sales_events").select("event_id, sales(id, title, status)"),
     supabase.from("people").select("auth_user_id, first_name, last_name")
       .not("auth_user_id", "is", null),
     supabase.from("event_audit").select("id, event_id, actor, action, changes, created_at")
@@ -124,8 +125,10 @@ export default async function EventsPage({
 
   const childrenCount = new Map<string, number>();
   const titleById = new Map<string, string>();
+  const iconById = new Map<string, { name: string | null; color: string | null }>();
   for (const e of all) {
     titleById.set(e.id, e.title);
+    iconById.set(e.id, { name: e.icon_name, color: e.icon_color });
     if (e.parent_event_id)
       childrenCount.set(e.parent_event_id, (childrenCount.get(e.parent_event_id) ?? 0) + 1);
   }
@@ -166,6 +169,13 @@ export default async function EventsPage({
   for (const l of (clubLinks ?? []) as any[]) {
     const n = l.clubs?.acronym as string | undefined;
     if (n) clubAcronyms.set(l.event_id, [...(clubAcronyms.get(l.event_id) ?? []), n]);
+  }
+  const salesByEvent = new Map<string, { id: string; title: string; status: string | null }[]>();
+  for (const l of (saleLinks ?? []) as any[]) {
+    const s = l.sales;
+    const arr = Array.isArray(s) ? s : s ? [s] : [];
+    for (const sale of arr)
+      salesByEvent.set(l.event_id, [...(salesByEvent.get(l.event_id) ?? []), sale]);
   }
 
   const kindOf = (e: (typeof all)[number]): DirectoryEvent["kind"] =>
@@ -219,6 +229,7 @@ export default async function EventsPage({
       .sort((a, b) => b.count - a.count);
   };
   const coachBreakdown = countFromMap(scopedMap(coachNames)).slice(0, 10);
+  const coachOptions = [...new Set([...coachNames.values()].flat())].sort();
   const areaBreakdown = countFromMap(scopedMap(areaNames));
   const clubBreakdown = countFromMap(scopedMap(clubAcronyms));
   const facilityBreakdown = [...new Set(scoped.map((e) => e.facility).filter(Boolean) as string[])]
@@ -305,18 +316,16 @@ export default async function EventsPage({
     return fa ? ta - tb : tb - ta;
   });
 
-  // ---- Paginate ----
-  // Sub-items never render top-level (Notion semantics): paginate top-level
-  // rows only, then attach each displayed parent's children underneath it.
+  // ---- Attach sub-items ----
+  // Sub-items never render top-level (Notion semantics): every displayed
+  // parent gets its children attached underneath it. The directory paginates
+  // client-side (50 at a time) so the URL stays free of ?page=.
   const rowIds = new Set(rows.map((e) => e.id));
   const topRows = rows.filter(
     (e) => !(e.parent_event_id && rowIds.has(e.parent_event_id))
   );
-  const count = topRows.length;
-  const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
-  const sliced = topRows.slice(0, page * PAGE_SIZE);
-  const included = new Set(sliced.map((e) => e.id));
-  const withChildren = [...sliced];
+  const included = new Set(topRows.map((e) => e.id));
+  const withChildren = [...topRows];
   let grew = true;
   while (grew) {
     grew = false;
@@ -350,27 +359,20 @@ export default async function EventsPage({
       club_acronyms: clubAcronyms.get(e.id) ?? [],
       parent_id: e.parent_event_id ?? null,
       parent_title: e.parent_event_id ? titleById.get(e.parent_event_id) ?? null : null,
+      parent_icon_name: e.parent_event_id ? iconById.get(e.parent_event_id)?.name ?? null : null,
+      parent_icon_color: e.parent_event_id ? iconById.get(e.parent_event_id)?.color ?? null : null,
       created_at: e.created_at,
       updated_at: e.updated_at,
       created_by_name: e.created_by ? userNameByUid.get(e.created_by) ?? null : null,
       updated_by_name: e.updated_by ? userNameByUid.get(e.updated_by) ?? null : null,
       coach_levels: coachLevels.get(e.id) ?? [],
+      sales: salesByEvent.get(e.id) ?? [],
     }));
-
-  const pageHref = (p: number) => {
-    const params = new URLSearchParams();
-    for (const [k, v] of Object.entries({ q, status, filter, kind, type, code, facility, coach, area, club, month }))
-      if (v) params.set(k, v);
-    if (sort !== "upcoming") params.set("sort", sort);
-    if (p > 1) params.set("page", String(p));
-    const qs = params.toString();
-    return `/admin-panel/events${qs ? `?${qs}` : ""}`;
-  };
 
   return (
     <ModulePage
       title="Events"
-      subtitle="Lessons, academies, and promos — schedule view."
+      subtitle="Lessons, academies, and social & promotional events — schedule view."
       icon="calendar"
       emptyText="No events yet."
       action={<EventNew clubs={clubs ?? []} courts={courts ?? []} creatorName={creatorName} />}
@@ -379,7 +381,8 @@ export default async function EventsPage({
       <EventsSections
         controls={
           <>
-            <EventsFilters />
+            <LayoutSwitcher />
+            <EventsFilters coaches={coachOptions} />
             <TableViewMenu />
           </>
         }
@@ -409,9 +412,10 @@ export default async function EventsPage({
           ) : undefined
         }
       >
-        {/* Mobile: compact controls row (desktop lives in the table toolbar) */}
-        <div className="sm:hidden flex justify-end">
-          <EventsFilters />
+        {/* Mobile: compact controls row — layout lives under ⋯ (desktop lives in the table toolbar) */}
+        <div className="sm:hidden flex items-center justify-end gap-2">
+          <LayoutMenu />
+          <EventsFilters coaches={coachOptions} />
         </div>
 
         {/* Active filter indicator */}
@@ -461,14 +465,6 @@ export default async function EventsPage({
           </div>
         )}
 
-        {/* Infinite scroll — sentinel prefetches the next page on approach */}
-        {page < totalPages && (
-          <AutoLoadMore
-            href={pageHref(page + 1)}
-            shown={sliced.length}
-            total={count}
-          />
-        )}
       </EventsSections>
       </TablePrefsProvider>
     </ModulePage>

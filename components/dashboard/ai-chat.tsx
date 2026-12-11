@@ -506,7 +506,7 @@ export default function AiChat({
               initial={{ scale: 0.8, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ type: "spring", damping: 15 }}
-              className="w-14 h-14 rounded-2xl bg-brand-burgundy/10
+              className="w-14 h-14 rounded-2xl bg-brand-burgundy
                 flex items-center justify-center mb-4 overflow-hidden"
             >
               <img src="/images/assistant-mark.png" alt="" className="w-9 h-9 object-contain" />

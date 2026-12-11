@@ -44,14 +44,20 @@ export function SelectField({
   options,
   onChange,
   placeholder = "None",
+  searchable = false,
 }: {
   value: string;
   options: SelectOption[];
   onChange: (v: string) => void;
   placeholder?: string;
+  searchable?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const current = options.find((o) => o.value === value);
+  const filtered = query
+    ? options.filter((o) => o.label.toLowerCase().includes(query.toLowerCase()))
+    : options;
   return (
     <div>
       <button type="button" onClick={() => setOpen((v) => !v)} className={fieldCls}>
@@ -63,8 +69,22 @@ export function SelectField({
       <AnimatePresence>
         {open && (
           <motion.div {...panelMotion} className={expandCls} style={{ marginTop: 6 }}>
+            {searchable && (
+              <div className="px-3 pt-3 pb-2 border-b border-brand-grey/10">
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search…"
+                  autoFocus
+                  className="w-full font-body text-sm text-brand-navy bg-brand-grey/[0.06]
+                    rounded-lg px-3 py-2 outline-none focus:ring-1 focus:ring-brand-burgundy/30
+                    placeholder:text-brand-grey/50"
+                />
+              </div>
+            )}
             <div className="max-h-52 overflow-y-auto divide-y divide-brand-grey/10">
-              {placeholder && (
+              {placeholder && !query && (
                 <button
                   type="button"
                   onClick={() => { onChange(""); setOpen(false); }}
@@ -75,7 +95,7 @@ export function SelectField({
                   {value === "" && check}
                 </button>
               )}
-              {options.map((o) => (
+              {filtered.map((o) => (
                 <button
                   key={o.value} type="button"
                   onClick={() => { onChange(o.value); setOpen(false); }}
@@ -86,6 +106,9 @@ export function SelectField({
                   {value === o.value && check}
                 </button>
               ))}
+              {filtered.length === 0 && (
+                <p className="px-4 py-3 font-body text-sm text-brand-grey/50">No matches.</p>
+              )}
             </div>
           </motion.div>
         )}
@@ -99,19 +122,25 @@ export function MultiSelectField({
   options,
   onChange,
   placeholder = "None",
+  searchable = false,
 }: {
   values: string[];
   options: SelectOption[];
   onChange: (v: string[]) => void;
   placeholder?: string;
+  searchable?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const label =
     values.length === 0
       ? placeholder
       : options.filter((o) => values.includes(o.value)).map((o) => o.label).join(", ");
   const toggle = (v: string) =>
     onChange(values.includes(v) ? values.filter((x) => x !== v) : [...values, v]);
+  const filtered = query
+    ? options.filter((o) => o.label.toLowerCase().includes(query.toLowerCase()))
+    : options;
 
   return (
     <div>
@@ -122,8 +151,22 @@ export function MultiSelectField({
       <AnimatePresence>
         {open && (
           <motion.div {...panelMotion} className={expandCls} style={{ marginTop: 6 }}>
+            {searchable && (
+              <div className="px-3 pt-3 pb-2 border-b border-brand-grey/10">
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search…"
+                  autoFocus
+                  className="w-full font-body text-sm text-brand-navy bg-brand-grey/[0.06]
+                    rounded-lg px-3 py-2 outline-none focus:ring-1 focus:ring-brand-burgundy/30
+                    placeholder:text-brand-grey/50"
+                />
+              </div>
+            )}
             <div className="max-h-52 overflow-y-auto divide-y divide-brand-grey/10">
-              {options.map((o) => {
+              {filtered.map((o) => {
                 const on = values.includes(o.value);
                 return (
                   <button
@@ -137,6 +180,9 @@ export function MultiSelectField({
                   </button>
                 );
               })}
+              {filtered.length === 0 && (
+                <p className="px-4 py-3 font-body text-sm text-brand-grey/50">No matches.</p>
+              )}
             </div>
             <button
               type="button" onClick={() => setOpen(false)}

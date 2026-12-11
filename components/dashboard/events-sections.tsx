@@ -79,7 +79,7 @@ export default function EventsSections({
   controls?: React.ReactNode;
   updates?: React.ReactNode;
 }) {
-  const [section, setSection] = useState<"schedule" | "analytics" | "updates">("schedule");
+  const [section, setSection] = useState<"records" | "analytics" | "updates">("records");
   const [hoveredSeg, setHoveredSeg] = useState<string | null>(null);
   const [monthTip, setMonthTip] = useState<{ m: MonthPoint; x: number } | null>(null);
   const monthChartRef = useRef<HTMLDivElement>(null);
@@ -100,7 +100,7 @@ export default function EventsSections({
       p.set("filter", key);
     }
     p.delete("period");
-    setSection("schedule");
+    setSection("records");
     router.push(`${pathname}?${p.toString()}`);
   }
 
@@ -111,7 +111,7 @@ export default function EventsSections({
     p.delete("period");
     p.set(param, value);
     if (period !== "all") p.set("filter", period);
-    setSection("schedule");
+    setSection("records");
     router.push(`${pathname}?${p.toString()}`);
   }
 
@@ -353,7 +353,7 @@ export default function EventsSections({
       {/* Tabs + table controls on one row */}
       <div className="flex items-center gap-3">
         <div className="flex p-1 bg-brand-grey/[0.08] rounded-xl w-full sm:w-[21rem] shrink-0 mx-auto sm:mx-0">
-          {(["schedule", "analytics", "updates"] as const).map((s) => (
+          {(["records", "analytics", "updates"] as const).map((s) => (
             <button
               key={s}
               onClick={() => setSection(s)}
@@ -368,7 +368,7 @@ export default function EventsSections({
             </button>
           ))}
         </div>
-        {controls && section === "schedule" && (
+        {controls && section === "records" && (
           <div className="hidden sm:flex items-center gap-2 ml-auto">
             {controls}
           </div>
@@ -442,7 +442,7 @@ export default function EventsSections({
           </motion.div>
         ) : (
           <motion.div
-            key="schedule"
+            key="records"
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}

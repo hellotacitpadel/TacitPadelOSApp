@@ -7,14 +7,19 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   OFFERINGS,
   buildEventTitle,
+  formatScheduledDate,
   productMeta,
 } from "@/lib/finance";
 import {
+  createAcademyEvent,
   createEvent,
+  defaultAcademyCoaches,
   searchEventPeople,
   type EventPersonHit,
 } from "@/app/admin-panel/(modules)/events/actions";
 import { DateField, TimeField } from "@/components/dashboard/date-time-picker";
+import { SelectField } from "@/components/dashboard/select-field";
+import NotionIcon from "@/components/dashboard/notion-icon";
 
 interface ClubOption {
   id: string;
@@ -31,11 +36,11 @@ const displayName = (p: Pick<EventPersonHit, "first_name" | "last_name">) =>
   [p.first_name, p.last_name].filter(Boolean).join(" ").trim() || "(unnamed)";
 
 const COACH_LEVEL_LABELS: Record<string, string> = {
-  head_coach: "Head",
-  senior_coach: "Senior",
+  head_coach: "Head Coach",
+  senior_coach: "Senior Coach",
   coach: "Coach",
-  instructor: "Instr",
-  trainee: "Trainee",
+  instructor: "Instructor",
+  trainee: "Trainee Coach",
 };
 
 export function PersonPicker({
@@ -100,6 +105,11 @@ export function PersonPicker({
                 bg-brand-burgundy/10 text-brand-burgundy font-body text-[13px]"
             >
               {displayName(p)}
+              {p.coach_level && (
+                <span className="text-brand-burgundy/60 text-[11px]">
+                  {COACH_LEVEL_LABELS[p.coach_level] ?? p.coach_level}
+                </span>
+              )}
               <button
                 type="button"
                 aria-label={`Remove ${displayName(p)}`}
@@ -203,16 +213,55 @@ export default function EventNew({
   const [product, setProduct] = useState("private_lesson");
   const [offering, setOffering] = useState("lessons");
   const [date, setDate] = useState("");
+  const [acadYear, setAcadYear] = useState("");
+  const [acadMon, setAcadMon] = useState("");
+  const [muAcademy, setMuAcademy] = useState<"" | "pa" | "ca">("");
+  const [groupSlot, setGroupSlot] = useState("");
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [clubId, setClubId] = useState("");
-  const [courtId, setCourtId] = useState<string | null>(null);
+  const [courtIds, setCourtIds] = useState<string[]>([]);
   const [coaches, setCoaches] = useState<EventPersonHit[]>([]);
   const [students, setStudents] = useState<EventPersonHit[]>([]);
   const [capacity, setCapacity] = useState(1);
   const [capacityTouched, setCapacityTouched] = useState(false);
+  const coachDefaulted = useRef(false);
+  // Per-child overrides (PA auto-created events)
+  interface ChildSched { date: string; startTime: string; endTime: string }
+  // A group session is its own event: schedule + assigned coach + attendees + court
+  interface GsSpec extends ChildSched {
+    coaches: EventPersonHit[];
+    students: EventPersonHit[];
+    courtId: string | null;
+    clubId: string | null;
+  }
+  // Individual sessions get their own venue/coach/court too
+  interface IndSpec extends ChildSched {
+    clubId: string | null;
+    coach: EventPersonHit | null;
+    courtId: string | null;
+  }
+  const [gsEdits, setGsEdits] = useState<Record<number, GsSpec>>({});
+  const [indEdits, setIndEdits] = useState<Record<string, IndSpec>>({});
+  const [childEdit, setChildEdit] = useState<
+    { kind: "gs"; idx: number } | { kind: "ind"; personId: string } | null
+  >(null);
+  const [childDraft, setChildDraft] = useState<GsSpec>({
+    date: "", startTime: "", endTime: "", coaches: [], students: [], courtId: null, clubId: null,
+  });
+  const [childErr, setChildErr] = useState<string | null>(null);
 
   useEffect(() => setMounted(true), []);
+
+  // PA parents default to the Head Coaches (Nick Brown, Jose de la Riva) — still editable
+  useEffect(() => {
+    if (product === "player_academy" && mode && !coachDefaulted.current) {
+      coachDefaulted.current = true;
+      defaultAcademyCoaches().then((res) => {
+        if (res.people?.length) setCoaches(res.people);
+      });
+    }
+  }, [product, mode]);
 
   useEffect(() => {
     if (!mode) return;
@@ -227,11 +276,62 @@ export default function EventNew({
   const activeOffering = OFFERINGS.find((o) => o.key === offering) ?? OFFERINGS[0];
   const club = clubs.find((c) => c.id === clubId);
   const clubCourts = courts.filter((c) => c.club_id === clubId);
-
+  const coachMin = meta?.coachMin ?? (meta?.needsCoach ? 1 : 0);
+  const coachMax = meta?.coachMax ?? 2;
+  const courtCount = meta?.courtCount ?? 1;
+  // Academy month = year + month dropdowns (WIB-relative year range)
+  const acadYearOptions = useMemo(() => {
+    const now = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Jakarta" }));
+    return Array.from({ length: 4 }, (_, i) => {
+      const y = String(now.getFullYear() + i);
+      return { value: y, label: y };
+    });
+  }, []);
+  const acadMonthOptions = useMemo(
+    () => Array.from({ length: 12 }, (_, i) => ({
+      value: String(i + 1).padStart(2, "0"),
+      label: new Date(2000, i, 1).toLocaleString("en-GB", { month: "long" }),
+    })),
+    [],
+  );
+  const acadMonth = acadYear && acadMon ? `${acadYear}-${acadMon}` : "";
+  // PA group slots map to fixed 90-min session times (WIB)
+  const GROUP_SLOTS: { slot: string; start: string; end: string }[] = [
+    { slot: "AM1", start: "06:00", end: "07:30" },
+    { slot: "AM2", start: "07:30", end: "09:00" },
+    { slot: "AM3", start: "09:00", end: "10:30" },
+    { slot: "AM4", start: "10:30", end: "12:00" },
+    { slot: "PM1", start: "16:00", end: "17:30" },
+    { slot: "PM2", start: "17:30", end: "19:00" },
+    { slot: "PM3", start: "19:00", end: "20:30" },
+    { slot: "PM4", start: "20:30", end: "22:00" },
+  ];
+  // Tacit's own venues first, then everything else alphabetically
+  const sortedClubs = useMemo(() => {
+    const pinned = (a: string) => (a.startsWith("ELP") ? 0 : a === "MVP" || a === "WEP" ? 1 : 2);
+    return [...clubs].sort(
+      (a, b) => pinned(a.acronym) - pinned(b.acronym) || a.acronym.localeCompare(b.acronym),
+    );
+  }, [clubs]);
+  // Player Academy runs only at Academy-status venues
+  const isMakeup = product === "makeup_session";
+  const usesSlots = product === "player_academy" || (isMakeup && muAcademy === "pa");
+  // Make-ups serve a missed cohort — PA make-ups cap at the cohort size (4)
+  const studentsMax = isMakeup ? (muAcademy === "pa" ? 4 : 10) : meta?.capacityMax ?? 20;
+  const productLabel =
+    isMakeup && muAcademy
+      ? `${muAcademy === "ca" ? "Coaches" : "Player"} Academy Make-up Session`
+      : meta?.label;
+  const venueOptions = useMemo(
+    () => product === "player_academy" || (isMakeup && muAcademy === "pa")
+      ? sortedClubs.filter((c) => c.acronym === "ELP-F" || c.acronym === "WEP")
+      : sortedClubs,
+    [sortedClubs, product, isMakeup, muAcademy],
+  );
   // Auto-suggest capacity from students (until user overrides)
   const suggestedCapacity = useMemo(() => {
     const base = students.length || (meta?.needsCoach ? meta.capacityMin : 1);
-    return Math.min(Math.max(base, meta?.capacityMin ?? 1), meta?.capacityMax ?? 99);
+    return Math.min(Math.max(base, 1), meta?.capacityMax ?? 99);
   }, [students.length, meta]);
   const effectiveCapacity = capacityTouched ? capacity : suggestedCapacity;
 
@@ -247,8 +347,54 @@ export default function EventNew({
       studentName: students[0] ? displayName(students[0]) : undefined,
       capacity: effectiveCapacity,
       scheduledStart: iso,
+      academyMonth: acadMonth || undefined,
+      groupSlot: groupSlot || undefined,
+      makeupAcademy: isMakeup && muAcademy ? (muAcademy === "ca" ? "CA" : "PA") : undefined,
     });
-  }, [date, startTime, club, product, coaches, students, effectiveCapacity]);
+  }, [date, startTime, club, product, coaches, students, effectiveCapacity, acadMonth, groupSlot, isMakeup, muAcademy]);
+
+  // Default GS i: first date + 7i days at slot time, first coach, full cohort
+  const gsDefault = (i: number): GsSpec => {
+    const [y, m, d] = date.split("-").map(Number);
+    const base = new Date(Date.UTC(y, m - 1, d));
+    base.setUTCDate(base.getUTCDate() + i * 7);
+    return {
+      date: base.toISOString().slice(0, 10),
+      startTime,
+      endTime,
+      coaches: coaches.slice(0, 1),
+      students,
+      courtId: courtIds[0] ?? null,
+      clubId,
+    };
+  };
+
+  // Preview of the events createAcademyEvent will spawn (PA only)
+  const academyChildren = useMemo(() => {
+    if (product !== "player_academy" || !date || !startTime || !club || !groupSlot)
+      return null;
+    const first = new Date(`${date}T${startTime}:00+07:00`);
+    if (!Number.isFinite(first.getTime())) return null;
+    const gs = Array.from({ length: 4 }, (_, i) => {
+      const spec = gsEdits[i] ?? gsDefault(i);
+      const iso = new Date(`${spec.date}T${spec.startTime}:00+07:00`);
+      const gsDate = Number.isFinite(iso.getTime())
+        ? formatScheduledDate(iso.toISOString()).replace(/ \d{2}:\d{2}$/, "")
+        : spec.date;
+      return { spec, title: `PA · ${club.acronym} · ${gsDate} · ${groupSlot} · GS${i + 1}`, edited: !!gsEdits[i] };
+    });
+    const ind = students.map((s) => {
+      const spec = indEdits[s.id] ?? null;
+      const indClub = spec?.clubId ? clubs.find((c) => c.id === spec.clubId) ?? club : club;
+      return {
+        personId: s.id,
+        title: `PA · ${indClub.acronym} · ${displayName(s)}`,
+        sched: spec,
+      };
+    });
+    return { gs, ind };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product, date, startTime, endTime, club, clubs, groupSlot, students, coaches, courtIds, indEdits, gsEdits]);
 
   function reset() {
     setProduct("private_lesson");
@@ -256,31 +402,87 @@ export default function EventNew({
     setStepIdx(0);
     setDir(1);
     setDate("");
+    setAcadYear("");
+    setAcadMon("");
+    setMuAcademy("");
+    setGroupSlot("");
     setStartTime("");
     setEndTime("");
     setClubId("");
-    setCourtId(null);
+    setCourtIds([]);
     setCoaches([]);
     setStudents([]);
     setCapacity(1);
     setCapacityTouched(false);
+    coachDefaulted.current = false;
+    setGsEdits({});
+    setIndEdits({});
+    setChildEdit(null);
     setError(null);
   }
 
   function submit() {
     setError(null);
     start(async () => {
-      const res = await createEvent({
+      const res = isAcademy
+        ? await createAcademyEvent({
+            product: product as "player_academy" | "coaches_academy",
+            academyMonth: acadMonth,
+            groupSlot: groupSlot || undefined,
+            clubId,
+            courtId: courtIds[0] ?? null,
+            courtName: courtIds.length
+              ? courtIds.map((id) => clubCourts.find((c) => c.id === id)?.name).filter(Boolean).join(" + ")
+              : null,
+            date,
+            startTime,
+            endTime,
+            coachIds: coaches.map((c) => c.id),
+            studentIds: students.map((s) => s.id),
+            groupSessions: product === "player_academy"
+              ? [0, 1, 2, 3].map((i) => {
+                  const s = gsEdits[i] ?? gsDefault(i);
+                  return {
+                    date: s.date,
+                    startTime: s.startTime,
+                    endTime: s.endTime,
+                    coachIds: s.coaches.map((c) => c.id),
+                    studentIds: s.students.map((p) => p.id),
+                    courtId: s.courtId,
+                  };
+                })
+              : undefined,
+            individuals: product === "player_academy"
+              ? students.map((s) => {
+                  const spec = indEdits[s.id];
+                  return {
+                    personId: s.id,
+                    schedule: spec?.date && spec.startTime && spec.endTime
+                      ? { date: spec.date, startTime: spec.startTime, endTime: spec.endTime }
+                      : null,
+                    clubId: spec?.clubId ?? null,
+                    coachIds: spec?.coach ? [spec.coach.id] : coaches[0] ? [coaches[0].id] : [],
+                    courtId: spec?.courtId ?? null,
+                  };
+                })
+              : undefined,
+          })
+        : await createEvent({
         product,
         date,
         startTime,
         endTime,
         clubId,
-        courtId,
+        courtId: courtIds[0] ?? null,
         coachIds: coaches.map((c) => c.id),
         studentIds: students.map((s) => s.id),
         capacity: effectiveCapacity,
-        courtName: clubCourts.find((c) => c.id === courtId)?.name ?? null,
+        courtName: courtIds.length
+          ? courtIds.map((id) => clubCourts.find((c) => c.id === id)?.name).filter(Boolean).join(" + ")
+          : null,
+        academyMonth: acadMonth || undefined,
+        makeupAcademy: isMakeup ? muAcademy || undefined : undefined,
+        groupSlot: usesSlots ? groupSlot || undefined : undefined,
       });
       if (res.error) {
         setError(res.error);
@@ -295,18 +497,23 @@ export default function EventNew({
 
   // ---- Typeform-style stepper ----
   type Step =
-    | "offering" | "product" | "schedule" | "venue"
+    | "offering" | "product" | "muacademy" | "month" | "slot" | "schedule" | "venue"
     | "coaches" | "students" | "capacity" | "review";
   const [stepIdx, setStepIdx] = useState(0);
   const [dir, setDir] = useState(1);
 
+  const isAcademy = meta?.key === "player_academy" || meta?.key === "coaches_academy";
   const steps: Step[] = (() => {
-    const s: Step[] = ["offering", "product", "schedule", "venue"];
+    const s: Step[] = ["offering", "product"];
+    if (isAcademy) s.push("month");
+    if (isMakeup) s.push("muacademy");
+    if (usesSlots) s.push("slot");
+    s.push("schedule", "venue");
     if (meta?.needsCoach) s.push("coaches");
     s.push("students");
-    // Capacity is only a separate question for joinable products — for
-    // small-group products it equals the booked student count.
-    if (meta && meta.capacityMax > 8) s.push("capacity");
+    // Capacity is only a separate question for large-format products — for
+    // small-group products and make-ups it equals the booked student count.
+    if (meta && meta.capacityMax > 8 && !isMakeup) s.push("capacity");
     s.push("review");
     return s;
   })();
@@ -319,10 +526,13 @@ export default function EventNew({
   const canNext: Record<Step, boolean> = {
     offering: true,
     product: true,
+    muacademy: !!muAcademy,
+    month: !!acadMonth,
+    slot: !!groupSlot,
     schedule: scheduleValid,
     venue: !!clubId,
-    coaches: coaches.length >= 1,
-    students: students.length >= 1,
+    coaches: coaches.length >= coachMin,
+    students: students.length >= (meta?.capacityMin ?? 1),
     capacity: effectiveCapacity >= (meta?.capacityMin ?? 1),
     review: false,
   };
@@ -341,7 +551,10 @@ export default function EventNew({
   const STEP_TITLE: Record<Step, string> = {
     offering: "What are we offering?",
     product: "Which product?",
-    schedule: "When is it?",
+    muacademy: "Which academy?",
+    month: "Which academy month?",
+    slot: "Which group slot?",
+    schedule: isAcademy ? "First group session?" : "When is it?",
     venue: "Where?",
     coaches: "Who's coaching?",
     students: "Who's playing?",
@@ -395,19 +608,105 @@ export default function EventNew({
         })}
       </div>
     ),
+    muacademy: (
+      <div className="grid grid-cols-1 gap-1.5">
+        {(
+          [
+            ["pa", "Player Academy"],
+            ["ca", "Coaches Academy"],
+          ] as const
+        ).map(([k, label]) => (
+          <button key={k} type="button"
+            onClick={() => pick(() => {
+              setMuAcademy(k);
+              setClubId("");
+              setCourtIds([]);
+              setGroupSlot("");
+              if (k === "ca") setEndTime("");
+            })}
+            className={chipCls(muAcademy === k)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    ),
+    month: (
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-1.5">
+          <div>
+            <p className={stepLabelCls}>Year</p>
+            <SelectField
+              value={acadYear}
+              options={acadYearOptions}
+              onChange={setAcadYear}
+              placeholder="Year"
+            />
+          </div>
+          <div>
+            <p className={stepLabelCls}>Month</p>
+            <SelectField
+              value={acadMon}
+              options={acadMonthOptions}
+              onChange={setAcadMon}
+              placeholder="Month"
+            />
+          </div>
+        </div>
+      </div>
+    ),
+    slot: (
+      <div>
+        <p className="font-body text-[13px] text-brand-grey px-1 mb-3">
+          Group sessions run weekly at the slot's fixed time.
+        </p>
+        <div className="grid grid-cols-4 gap-1.5">
+          {GROUP_SLOTS.map((s) => (
+            <button key={s.slot} type="button"
+              onClick={() => {
+                setGroupSlot(s.slot);
+                setStartTime(s.start);
+                setEndTime(s.end);
+              }}
+              className={chipCls(groupSlot === s.slot)}
+            >
+              {s.slot}
+              <span className={`block text-[11px] mt-0.5 ${groupSlot === s.slot ? "text-brand-off-white/70" : "text-brand-grey/60"}`}>
+                {s.start}–{s.end}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+    ),
     schedule: (
       <div className="space-y-2">
         <DateField value={date} onChange={setDate} />
-        <div className="grid grid-cols-2 gap-1.5">
-          <div>
-            <p className={stepLabelCls}>Scheduled from</p>
-            <TimeField value={startTime} onChange={setStartTime} />
+        {usesSlots ? (
+          <p className="font-body text-[13px] text-brand-grey px-1">
+            {isMakeup
+              ? `At ${groupSlot} · ${startTime}–${endTime} WIB — the slot sets the session time.`
+              : `Weekly at ${groupSlot} · ${startTime}–${endTime} WIB — the slot sets the session time. GS1–GS4 run on this weekday for four weeks.`}
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-1.5">
+            <div>
+              <p className={stepLabelCls}>Scheduled from</p>
+              <TimeField value={startTime} onChange={(v) => {
+                setStartTime(v);
+                if (v && !endTime && meta?.defaultDurationMin) {
+                  const [h, m] = v.split(":").map(Number);
+                  const total = h * 60 + m + meta.defaultDurationMin;
+                  setEndTime(`${String(Math.floor(total / 60) % 24).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`);
+                }
+              }} />
+            </div>
+            <div>
+              <p className={stepLabelCls}>to</p>
+              <TimeField value={endTime} onChange={setEndTime} />
+            </div>
           </div>
-          <div>
-            <p className={stepLabelCls}>to</p>
-            <TimeField value={endTime} onChange={setEndTime} />
-          </div>
-        </div>
+        )}
         {date && startTime && endTime && !scheduleValid && (
           <p className="font-body text-[13px] text-red-600 px-1">End must be after start.</p>
         )}
@@ -415,61 +714,65 @@ export default function EventNew({
     ),
     venue: (
       <div className="space-y-3">
-        <div className="grid grid-cols-1 gap-1.5">
-          {clubs.map((c) => {
-            const hasCourts = courts.some((ct) => ct.club_id === c.id);
-            return (
-              <button key={c.id} type="button"
-                onClick={() => {
-                  setClubId(c.id);
-                  setCourtId(null);
-                  if (!hasCourts) pick(() => undefined);
-                }}
-                className={`${chipCls(clubId === c.id)} flex items-center gap-2`}
-              >
-                <span className="font-semibold">{c.acronym}</span>
-                <span className={clubId === c.id ? "text-brand-off-white/70" : "text-brand-grey/60"}>
-                  {c.name}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        {clubCourts.length > 0 && (
+        <SelectField
+          value={clubId}
+          options={venueOptions.map((c) => ({ value: c.id, label: `${c.name} (${c.acronym})` }))}
+          onChange={(v) => { setClubId(v); setCourtIds([]); }}
+          placeholder="Select a venue"
+          searchable
+        />
+        {clubCourts.length > 0 && !isAcademy && (
           <div>
             <p className="font-body text-[11px] font-semibold text-brand-grey uppercase tracking-wider px-1 mb-1.5">
-              Court <span className="normal-case font-normal text-brand-grey/70">· optional</span>
+              Court{courtCount > 1 ? "s" : ""}{" "}
+              <span className="normal-case font-normal text-brand-grey/70">
+                · optional{courtCount > 1 ? ` · uses ${courtCount}` : ""}
+              </span>
             </p>
             <div className="flex flex-wrap gap-1.5">
-              {clubCourts.map((c) => (
-                <button key={c.id} type="button"
-                  onClick={() => setCourtId(courtId === c.id ? null : c.id)}
-                  className={`min-h-[36px] px-3.5 rounded-full font-body text-[13px] transition-all
-                    active:scale-[0.97]
-                    ${courtId === c.id
-                      ? "bg-brand-burgundy text-brand-off-white shadow-sm"
-                      : "bg-brand-off-white/70 text-brand-navy hover:bg-brand-navy/5"
-                    }`}
-                >
-                  {c.name}
-                </button>
-              ))}
+              {clubCourts.map((c) => {
+                const on = courtIds.includes(c.id);
+                return (
+                  <button key={c.id} type="button"
+                    onClick={() =>
+                      setCourtIds((cur) =>
+                        on ? cur.filter((x) => x !== c.id)
+                          : courtCount === 1 ? [c.id]
+                          : cur.length < courtCount ? [...cur, c.id] : cur,
+                      )
+                    }
+                    className={`min-h-[36px] px-3.5 rounded-full font-body text-[13px] transition-all
+                      active:scale-[0.97]
+                      ${on
+                        ? "bg-brand-burgundy text-brand-off-white shadow-sm"
+                        : "bg-brand-off-white/70 text-brand-navy hover:bg-brand-navy/5"
+                      }`}
+                  >
+                    {c.name}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
       </div>
     ),
     coaches: (
-      <PersonPicker label="Coaches" hint="required · max 2" max={2} coachesOnly
+      <PersonPicker
+        label="Coaches"
+        hint={`required · ${coachMin === coachMax
+          ? coachMax === 1 ? "1 coach" : `${coachMax} coaches`
+          : `min ${coachMin} · max ${coachMax}`}`}
+        max={coachMax} coachesOnly
         selected={coaches} onChange={setCoaches} />
     ),
     students: (
       <PersonPicker
         label="Students"
-        hint={`required · max ${meta?.capacityMax ?? 20}${
-          product === "player_academy" ? " · first student used in title" : ""
-        }`}
-        max={meta?.capacityMax ?? 20} selected={students} onChange={setStudents} />
+        hint={`required · ${(meta?.capacityMin ?? 1) > 1
+          ? `min ${meta?.capacityMin} · max ${studentsMax}`
+          : `max ${studentsMax}`}`}
+        max={studentsMax} selected={students} onChange={setStudents} />
     ),
     capacity: meta ? (
       <div>
@@ -507,7 +810,8 @@ export default function EventNew({
             <p className="font-body text-[11px] font-semibold text-brand-grey uppercase tracking-wider mb-1">
               Title
             </p>
-            <p className="font-body text-[15px] font-medium text-brand-navy break-words">
+            <p className="font-body text-[15px] font-medium text-brand-navy break-words flex items-center gap-2">
+              <NotionIcon name={meta?.iconName ?? null} color={meta?.iconColor ?? null} size={16} />
               {titlePreview}
             </p>
           </div>
@@ -515,11 +819,16 @@ export default function EventNew({
         <div className="rounded-2xl bg-brand-off-white/70 divide-y divide-brand-grey/10 overflow-hidden">
           {[
             ["Offering", `${activeOffering.label} · ${meta?.label ?? ""}`],
+            ...(isMakeup ? [["Make-up for", muAcademy === "ca" ? "Coaches Academy" : "Player Academy"]] : []),
+            ...(acadMonth ? [["Academy month", `${acadMonthOptions.find((m) => m.value === acadMon)?.label ?? acadMon} ${acadYear}`]] : []),
+            ...(groupSlot ? [["Group slot", groupSlot]] : []),
             ["When", date && startTime && endTime ? `${date} · ${startTime}–${endTime}` : "—"],
-            ["Venue", club ? `${club.acronym} · ${club.name}${courtId ? ` · ${clubCourts.find((c) => c.id === courtId)?.name}` : ""}` : "—"],
+            ["Venue", club ? `${club.acronym} · ${club.name}${courtIds.length ? ` · ${courtIds.map((id) => clubCourts.find((c) => c.id === id)?.name).filter(Boolean).join(" + ")}` : ""}` : "—"],
             ["Coaches", coaches.length ? coaches.map(displayName).join(", ") : "—"],
             ["Students", students.length ? students.map(displayName).join(", ") : "—"],
-            ["Capacity", String(effectiveCapacity)],
+            ["Capacity", isAcademy || isMakeup
+              ? `${students.length} of ${studentsMax}`
+              : String(effectiveCapacity)],
             ["Created by", creatorName ?? "—"],
             [
               "Created time",
@@ -542,6 +851,101 @@ export default function EventNew({
             </div>
           ))}
         </div>
+        {academyChildren && (
+          <div className="rounded-2xl bg-brand-off-white/70 border border-brand-grey/10 px-4 py-3">
+            <p className="font-body text-[11px] font-semibold text-brand-grey uppercase tracking-wider mb-2">
+              Created automatically
+            </p>
+            <p className="font-body text-[12px] font-medium text-brand-navy mb-1">
+              Group sessions · weekly · tap to adjust
+            </p>
+            <ul className="space-y-1.5 mb-3">
+              {academyChildren.gs.map((g, i) => (
+                <li key={g.title}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChildDraft(gsEdits[i] ?? gsDefault(i));
+                      setChildErr(null);
+                      setChildEdit({ kind: "gs", idx: i });
+                    }}
+                    className="w-full text-left font-body text-[13px] text-brand-navy
+                      flex items-center gap-2.5 rounded-xl bg-white/70 px-3 py-2.5 min-h-[44px]
+                      border border-brand-grey/10
+                      hover:bg-brand-navy/5 active:bg-brand-navy/10 active:scale-[0.99]
+                      transition-all"
+                  >
+                    <span className="shrink-0"><NotionIcon name="baseball" color="blue" size={16} /></span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block truncate font-medium">{g.title}</span>
+                      <span className="block text-[12px] text-brand-grey/70">
+                        {g.spec.startTime}–{g.spec.endTime}
+                        {g.spec.coaches[0] && ` · ${displayName(g.spec.coaches[0])}`}
+                        {g.spec.courtId && ` · ${clubCourts.find((c) => c.id === g.spec.courtId)?.name ?? ""}`}
+                        {g.edited && " · edited"}
+                      </span>
+                    </span>
+                    <svg width="8" height="14" viewBox="0 0 8 14" fill="none"
+                      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+                      className="shrink-0 text-brand-grey/40">
+                      <path d="M1 1l6 6-6 6" />
+                    </svg>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="font-body text-[12px] font-medium text-brand-navy mb-1">
+              Individual sessions · tap to schedule
+            </p>
+            <ul className="space-y-1.5">
+              {academyChildren.ind.map((s) => (
+                <li key={s.personId}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChildDraft({
+                        date: s.sched?.date ?? "",
+                        startTime: s.sched?.startTime ?? "",
+                        endTime: s.sched?.endTime ?? "",
+                        clubId: s.sched?.clubId ?? clubId,
+                        coaches: s.sched?.coach ? [s.sched.coach] : coaches.slice(0, 1),
+                        students: [],
+                        courtId: s.sched?.courtId ?? null,
+                      });
+                      setChildErr(null);
+                      setChildEdit({ kind: "ind", personId: s.personId });
+                    }}
+                    className="w-full text-left font-body text-[13px] text-brand-navy
+                      flex items-center gap-2.5 rounded-xl bg-white/70 px-3 py-2.5 min-h-[44px]
+                      border border-brand-grey/10
+                      hover:bg-brand-navy/5 active:bg-brand-navy/10 active:scale-[0.99]
+                      transition-all"
+                  >
+                    <span className="shrink-0"><NotionIcon name="graduate" color="blue" size={16} /></span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block truncate font-medium">{s.title}</span>
+                      <span className="block text-[12px] text-brand-grey/70">
+                        {s.sched?.date ? `${s.sched.date} ${s.sched.startTime}–${s.sched.endTime}` : "unscheduled"}
+                        {(s.sched?.coach ?? coaches[0]) && ` · ${displayName(s.sched?.coach ?? coaches[0])}`}
+                        {s.sched?.courtId && ` · ${courts.find((c) => c.id === s.sched?.courtId)?.name ?? ""}`}
+                      </span>
+                    </span>
+                    <svg width="8" height="14" viewBox="0 0 8 14" fill="none"
+                      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+                      className="shrink-0 text-brand-grey/40">
+                      <path d="M1 1l6 6-6 6" />
+                    </svg>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {product === "coaches_academy" && (
+          <p className="font-body text-[12px] text-brand-grey px-1">
+            Creates the cohort container only — unit sessions are added manually.
+          </p>
+        )}
       </div>
     ),
   };
@@ -667,9 +1071,14 @@ export default function EventNew({
                   </div>
                   {progress}
                   <div className="flex items-center justify-between px-6 py-3">
-                    <h3 className="font-heading text-brand-navy text-sm tracking-wide uppercase">
-                      New event
-                    </h3>
+                    <div>
+                      <h3 className="font-heading text-brand-navy text-sm tracking-wide uppercase">
+                        {isAcademy ? "New parent event" : "New event"}
+                      </h3>
+                      <p className="font-body text-[11px] text-brand-grey mt-0.5">
+                        {activeOffering.label} · {productLabel}
+                      </p>
+                    </div>
                     <button
                       onClick={close}
                       aria-label="Close"
@@ -709,9 +1118,14 @@ export default function EventNew({
                   <div className="sticky top-0 bg-white z-10 pt-4">
                     {progress}
                     <div className="flex items-center justify-between px-6 py-3">
-                      <h3 className="font-heading text-brand-navy text-sm tracking-wide uppercase">
-                        New event
-                      </h3>
+                      <div>
+                        <h3 className="font-heading text-brand-navy text-sm tracking-wide uppercase">
+                          {isAcademy ? "New parent event" : "New event"}
+                        </h3>
+                        <p className="font-body text-[11px] text-brand-grey mt-0.5">
+                          {activeOffering.label} · {productLabel}
+                        </p>
+                      </div>
                       <button
                         onClick={close}
                         aria-label="Close"
@@ -728,6 +1142,260 @@ export default function EventNew({
                   <div className="px-6">{sheet}</div>
                   <div className="px-6 pt-5">{submitBtn}</div>
                 </motion.div>
+                </div>
+              </>
+            )}
+
+            {childEdit && (
+              <>
+                <div
+                  className="fixed inset-0 z-[100] bg-black/40"
+                  onClick={() => setChildEdit(null)}
+                />
+                <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 pointer-events-none">
+                  <div className="w-[420px] max-w-full bg-white rounded-3xl shadow-2xl p-5 pointer-events-auto
+                    max-h-[85dvh] overflow-y-auto">
+                    <h4 className="font-heading text-brand-navy text-sm tracking-wide uppercase mb-1">
+                      {childEdit.kind === "gs"
+                        ? `Group session GS${childEdit.idx + 1}`
+                        : "Individual session"}
+                    </h4>
+                    <p className="font-body text-[12px] text-brand-grey mb-4">
+                      {childEdit.kind === "gs"
+                        ? "Adjust when this session runs."
+                        : "Leave blank to keep it unscheduled."}
+                    </p>
+                    {(() => {
+                      const iso = new Date(`${childDraft.date}T${childDraft.startTime || "00:00"}:00+07:00`);
+                      const gsDate = Number.isFinite(iso.getTime())
+                        ? formatScheduledDate(iso.toISOString()).replace(/ \d{2}:\d{2}$/, "")
+                        : childDraft.date;
+                      const indAcr =
+                        clubs.find((c) => c.id === childDraft.clubId)?.acronym ?? club?.acronym;
+                      const childTitle =
+                        childEdit.kind === "gs"
+                          ? `PA · ${club?.acronym} · ${gsDate} · ${groupSlot} · GS${childEdit.idx + 1}`
+                          : `PA · ${indAcr} · ${(() => {
+                              const p = students.find(
+                                (s) => s.id === (childEdit as { personId: string }).personId,
+                              );
+                              return p ? displayName(p) : "—";
+                            })()}`;
+                      const rowLabel =
+                        "font-body text-[12px] text-brand-grey uppercase tracking-wide";
+                      const rowCls = "px-4 py-2.5";
+                      return (
+                        <div className="space-y-3">
+                          <div className="rounded-2xl bg-brand-burgundy/[0.06] border border-brand-burgundy/10 px-4 py-3">
+                            <p className="font-body text-[11px] font-semibold text-brand-grey uppercase tracking-wider mb-1">
+                              Title
+                            </p>
+                            <p className="font-body text-[15px] font-medium text-brand-navy break-words flex items-center gap-2">
+                              <NotionIcon
+                                name={childEdit.kind === "gs" ? "baseball" : "graduate"}
+                                color="blue"
+                                size={16}
+                              />
+                              {childTitle}
+                            </p>
+                          </div>
+                          <div className="rounded-2xl bg-brand-off-white/70 divide-y divide-brand-grey/10 overflow-hidden">
+                            <div className={rowCls}>
+                              <p className={`${rowLabel} mb-1.5`}>Date</p>
+                              <DateField
+                                value={childDraft.date}
+                                onChange={(v) => setChildDraft((d) => ({ ...d, date: v }))}
+                              />
+                            </div>
+                            <div className={rowCls}>
+                              <p className={`${rowLabel} mb-1.5`}>When</p>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <TimeField
+                                  value={childDraft.startTime}
+                                  onChange={(v) => setChildDraft((d) => ({ ...d, startTime: v }))}
+                                />
+                                <TimeField
+                                  value={childDraft.endTime}
+                                  onChange={(v) => setChildDraft((d) => ({ ...d, endTime: v }))}
+                                />
+                              </div>
+                            </div>
+                            {childEdit.kind === "ind" && (
+                              <>
+                                <div className={rowCls}>
+                                  <p className={`${rowLabel} mb-1.5`}>Venue</p>
+                                  <SelectField
+                                    value={childDraft.clubId ?? ""}
+                                    onChange={(v) =>
+                                      setChildDraft((d) => ({ ...d, clubId: v || null, courtId: null }))
+                                    }
+                                    options={venueOptions.map((c) => ({
+                                      value: c.id,
+                                      label: `${c.name} (${c.acronym})`,
+                                    }))}
+                                    placeholder="Pick a venue"
+                                  />
+                                </div>
+                                <div className={rowCls}>
+                                  <PersonPicker
+                                    label="Coach"
+                                    hint="required · 1 coach"
+                                    max={1}
+                                    coachesOnly
+                                    selected={childDraft.coaches}
+                                    onChange={(p) => setChildDraft((d) => ({ ...d, coaches: p }))}
+                                  />
+                                </div>
+                                {(() => {
+                                  const indCourts = courts.filter(
+                                    (c) => c.club_id === (childDraft.clubId ?? clubId),
+                                  );
+                                  return indCourts.length > 0 && (
+                                    <div className={rowCls}>
+                                      <p className={`${rowLabel} mb-1.5`}>
+                                        Court
+                                        <span className="normal-case font-normal text-brand-grey/70"> · optional</span>
+                                      </p>
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {indCourts.map((c) => {
+                                          const on = childDraft.courtId === c.id;
+                                          return (
+                                            <button
+                                              key={c.id}
+                                              type="button"
+                                              onClick={() =>
+                                                setChildDraft((d) => ({ ...d, courtId: on ? null : c.id }))
+                                              }
+                                              className={`min-h-[36px] px-3.5 rounded-full font-body text-[13px] transition-all
+                                                active:scale-[0.97]
+                                                ${on
+                                                  ? "bg-brand-burgundy text-brand-off-white shadow-sm"
+                                                  : "bg-white text-brand-navy hover:bg-brand-navy/5"
+                                                }`}
+                                            >
+                                              {c.name}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  );
+                                })()}
+                              </>
+                            )}
+                            {childEdit.kind === "gs" && (
+                              <>
+                                <div className={rowCls}>
+                                  <PersonPicker
+                                    label="Coach"
+                                    hint="required · 1 coach"
+                                    max={1}
+                                    coachesOnly
+                                    selected={childDraft.coaches}
+                                    onChange={(p) => setChildDraft((d) => ({ ...d, coaches: p }))}
+                                  />
+                                </div>
+                                <div className={rowCls}>
+                                  <PersonPicker
+                                    label="Students"
+                                    hint={`who attended · max ${meta?.capacityMax ?? 4}`}
+                                    max={meta?.capacityMax ?? 4}
+                                    selected={childDraft.students}
+                                    onChange={(p) => setChildDraft((d) => ({ ...d, students: p }))}
+                                  />
+                                </div>
+                                {clubCourts.length > 0 && (
+                                  <div className={rowCls}>
+                                    <p className={`${rowLabel} mb-1.5`}>
+                                      Court
+                                      <span className="normal-case font-normal text-brand-grey/70"> · optional</span>
+                                    </p>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {clubCourts.map((c) => {
+                                        const on = childDraft.courtId === c.id;
+                                        return (
+                                          <button
+                                            key={c.id}
+                                            type="button"
+                                            onClick={() =>
+                                              setChildDraft((d) => ({ ...d, courtId: on ? null : c.id }))
+                                            }
+                                            className={`min-h-[36px] px-3.5 rounded-full font-body text-[13px] transition-all
+                                              active:scale-[0.97]
+                                              ${on
+                                                ? "bg-brand-burgundy text-brand-off-white shadow-sm"
+                                                : "bg-white text-brand-navy hover:bg-brand-navy/5"
+                                              }`}
+                                          >
+                                            {c.name}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    {childErr && (
+                      <p className="font-body text-[13px] text-red-600 mt-3">{childErr}</p>
+                    )}
+                    <div className="flex gap-2 mt-5">
+                      <button
+                        type="button"
+                        onClick={() => setChildEdit(null)}
+                        className="flex-1 py-3 rounded-full bg-brand-navy/5 font-body text-[13px]
+                          text-brand-navy active:scale-[0.98] transition-transform"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const { date: d, startTime: s, endTime: e } = childDraft;
+                          const filled = [d, s, e].filter(Boolean).length;
+                          if (childEdit.kind === "gs" && filled !== 3) {
+                            setChildErr("Group sessions need a date and both times.");
+                            return;
+                          }
+                          if (childDraft.coaches.length !== 1) {
+                            setChildErr("Assign exactly one coach to the session.");
+                            return;
+                          }
+                          if (filled === 3 && new Date(`${d}T${e}:00`) <= new Date(`${d}T${s}:00`)) {
+                            setChildErr("End must be after start.");
+                            return;
+                          }
+                          if (filled !== 0 && filled !== 3) {
+                            setChildErr("Fill all fields or leave all blank.");
+                            return;
+                          }
+                          if (childEdit.kind === "gs")
+                            setGsEdits((m) => ({ ...m, [childEdit.idx]: childDraft }));
+                          else
+                            setIndEdits((m) => ({
+                              ...m,
+                              [childEdit.personId]: {
+                                date: filled === 3 ? childDraft.date : "",
+                                startTime: filled === 3 ? childDraft.startTime : "",
+                                endTime: filled === 3 ? childDraft.endTime : "",
+                                clubId: childDraft.clubId,
+                                coach: childDraft.coaches[0] ?? null,
+                                courtId: childDraft.courtId,
+                              },
+                            }));
+                          setChildEdit(null);
+                        }}
+                        className="flex-1 py-3 rounded-full bg-brand-burgundy font-body text-[13px]
+                          font-medium text-brand-off-white active:scale-[0.98] transition-transform"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </>
             )}
