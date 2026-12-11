@@ -97,7 +97,7 @@ export default function SaleActions({
         <p className="font-body text-xs text-brand-grey">Checking what this affects…</p>
       )}
       <p className="font-body text-xs text-brand-grey">
-        This is permanent and can't be undone.
+        This is permanent and can&rsquo;t be undone.
       </p>
     </div>
   );

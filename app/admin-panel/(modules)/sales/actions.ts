@@ -179,7 +179,6 @@ export interface CreateSaleInput {
   verificationNote?: string;
 }
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 type SB = any;
 
 /** Balance Sheet row for a verified revenue sale — idempotent per sale. */
@@ -267,8 +266,6 @@ async function removeSaleLedger(supabase: SB, saleId: string) {
   ]);
   await supabase.from("ledger").delete().in("id", ids);
 }
-/* eslint-enable @typescript-eslint/no-explicit-any */
-
 export async function createSale(input: CreateSaleInput) {
   const { supabase, user } = await requireRole("staff");
   if (!input.eventId) return { error: "Pick an event." };

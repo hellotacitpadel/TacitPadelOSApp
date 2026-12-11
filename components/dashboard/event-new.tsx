@@ -658,7 +658,7 @@ export default function EventNew({
     slot: (
       <div>
         <p className="font-body text-[13px] text-brand-grey px-1 mb-3">
-          Group sessions run weekly at the slot's fixed time.
+          Group sessions run weekly at the slot&rsquo;s fixed time.
         </p>
         <div className="grid grid-cols-4 gap-1.5">
           {GROUP_SLOTS.map((s) => (
