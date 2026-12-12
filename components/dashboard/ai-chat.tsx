@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useAnimationControls, useReducedMotion } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
 import { Icon } from "./dashboard-shell";
 
@@ -71,6 +71,9 @@ export default function AiChat({
   onModeChange: (m: AiMode) => void;
 }) {
   const [mounted, setMounted] = useState(false);
+  const reduce = useReducedMotion();
+  const fabControls = useAnimationControls();
+  const fabDragged = useRef(false);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [convoId, setConvoId] = useState<string | null>(null);
   const [history, setHistory] = useState<ConvoRow[]>([]);
@@ -727,26 +730,63 @@ export default function AiChat({
         )}
       </AnimatePresence>
 
-      {/* FAB — hidden while open */}
+      {/* FAB — hidden while open; draggable, snaps to the nearest side edge */}
       <AnimatePresence>
         {!open && (
-          <motion.button
-            key="ai-fab"
-            initial={{ scale: 0, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0, opacity: 0 }}
-            transition={{ type: "spring", damping: 20, stiffness: 300 }}
-            onClick={() => onOpenChange(true)}
-            whileTap={{ scale: 0.9 }}
-            aria-label="Open AI assistant"
-            title="AI assistant (⌘J)"
+          <motion.div
+            key="ai-fab-wrap"
+            drag
+            dragMomentum={false}
+            dragElastic={0.1}
+            dragConstraints={{
+              left: -(window.innerWidth - 84),
+              right: 0,
+              top: -(window.innerHeight - 160),
+              bottom: 0,
+            }}
+            animate={fabControls}
+            onDragStart={() => { fabDragged.current = true; }}
+            onDragEnd={(e) => {
+              const r = (e.target as HTMLElement).getBoundingClientRect();
+              const vw = window.innerWidth;
+              const margin = vw >= 1024 ? 24 : 16;
+              const fabW = 52;
+              const baseLeft = vw - margin - fabW;
+              const centerX = r.left + r.width / 2;
+              const snapX = centerX < vw / 2 ? margin - baseLeft : 0;
+              fabControls.start({
+                x: snapX,
+                transition: reduce
+                  ? { duration: 0 }
+                  : { type: "spring", stiffness: 400, damping: 28 },
+              });
+              navigator.vibrate?.(10);
+              setTimeout(() => { fabDragged.current = false; }, 0);
+            }}
             className="fixed z-[71] right-4 lg:right-6
-              bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-6
-              w-[52px] h-[52px] rounded-full flex items-center justify-center
-              bg-brand-burgundy shadow-lg shadow-brand-burgundy/30 overflow-hidden"
+              bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-6"
           >
-            <img src="/images/assistant-mark.png" alt="" className="w-8 h-8 object-contain" />
-          </motion.button>
+            <motion.button
+              key="ai-fab"
+              initial={{ scale: 0, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0, opacity: 0 }}
+              transition={{ type: "spring", damping: 20, stiffness: 300 }}
+              onClick={() => {
+                if (fabDragged.current) return;
+                onOpenChange(true);
+              }}
+              whileTap={{ scale: 0.9 }}
+              whileDrag={{ scale: 1.05 }}
+              aria-label="Open AI assistant"
+              title="AI assistant (⌘J)"
+              className="w-[52px] h-[52px] rounded-full flex items-center justify-center
+                bg-brand-burgundy shadow-lg shadow-brand-burgundy/30 overflow-hidden
+                cursor-grab active:cursor-grabbing"
+            >
+              <img src="/images/assistant-mark.png" alt="" className="w-8 h-8 object-contain pointer-events-none" draggable={false} />
+            </motion.button>
+          </motion.div>
         )}
       </AnimatePresence>
     </>,

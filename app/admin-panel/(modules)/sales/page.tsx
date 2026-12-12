@@ -428,6 +428,7 @@ export default async function SalesPage({
             sales={pageRows}
             saleTitles={Object.fromEntries(saleTitles)}
             verifiedByNames={verifiedByNames}
+            q={q}
           />
         ) : (
           <div className="bg-white rounded-2xl border border-brand-grey/10 p-10 text-center">

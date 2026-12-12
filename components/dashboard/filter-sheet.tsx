@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
+import { useMenuKeyboard } from "@/components/ui/use-menu-keyboard";
 
 export interface FilterGroup {
   key: string;
@@ -40,6 +41,7 @@ export default function FilterSheet({ groups }: { groups: FilterGroup[] }) {
   const [pos, setPos] = useState({ top: 0, left: 0 });
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const menuRef = useMenuKeyboard(!!mode, close);
 
   const current: Record<string, string> = Object.fromEntries(
     groups.map((g) => [g.key, searchParams.get(g.key) ?? ""])
@@ -105,21 +107,40 @@ export default function FilterSheet({ groups }: { groups: FilterGroup[] }) {
     router.push(`${pathname}?${p.toString()}`);
   }
 
+  const [filterText, setFilterText] = useState<Record<string, string>>({});
+
   // iOS Settings-style grouped list
   const groupList = (
-    <div className="space-y-4">
-      {groups.map((g) => (
+    <div ref={menuRef} role="menu" className="space-y-4">
+      {groups.map((g) => {
+        const ft = (filterText[g.key] ?? "").toLowerCase();
+        const opts = g.options.length > 10 && ft
+          ? g.options.filter((o) => o.label.toLowerCase().includes(ft))
+          : g.options;
+        return (
         <div key={g.key}>
           <p className="font-body text-[11px] font-semibold text-brand-grey uppercase tracking-wider px-1 mb-1.5">
             {g.label}
           </p>
+          {g.options.length > 10 && (
+            <input
+              type="text"
+              value={filterText[g.key] ?? ""}
+              onChange={(e) => setFilterText((p) => ({ ...p, [g.key]: e.target.value }))}
+              placeholder={`Search ${g.label.toLowerCase()}…`}
+              className="w-full mb-1.5 px-3 py-2 rounded-xl bg-white border border-brand-grey/15
+                font-body text-[13px] text-brand-navy placeholder:text-brand-grey/40
+                focus:outline-none focus:border-brand-burgundy/40"
+            />
+          )}
           <div className="rounded-2xl bg-brand-off-white/70 divide-y divide-brand-grey/10 overflow-hidden">
-            {g.options.map((o) => {
+            {opts.map((o) => {
               const sel = selected(g.key);
               const active = g.multi ? sel.has(o.value) : current[g.key] === o.value;
               return (
                 <button
                   key={o.value}
+                  role="menuitem"
                   onClick={() => {
                     if (!g.multi) {
                       apply({ ...current, [g.key]: active ? "" : o.value });
@@ -143,9 +164,13 @@ export default function FilterSheet({ groups }: { groups: FilterGroup[] }) {
                 </button>
               );
             })}
+            {g.options.length > 10 && ft && opts.length === 0 && (
+              <p className="px-4 py-3 font-body text-[13px] text-brand-grey/50">No matches.</p>
+            )}
           </div>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 

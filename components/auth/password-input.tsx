@@ -10,38 +10,59 @@ interface PasswordInputProps {
   showStrength?: boolean;
   required?: boolean;
   minLength?: number;
+  bare?: boolean;
 }
 
-function EyeIcon({ open }: { open: boolean }) {
-  return open ? (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  ) : (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M17.94 17.94A10.07 10.07 0 0112 19c-6.5 0-10-7-10-7a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 5c6.5 0 10 7 10 7a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24" />
-      <line x1="2" y1="2" x2="22" y2="22" />
+// The little guy — open eyes while the password is masked, looks away
+// (eyes closed) when you reveal it.
+function Face({ away }: { away: boolean }) {
+  return (
+    <svg
+      width="22" height="22" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"
+    >
+      <circle cx="12" cy="12" r="9" />
+      {away ? (
+        <>
+          <path d="M6.8 10.5c.7.9 1.9.9 2.6 0" />
+          <path d="M14.6 10.5c.7.9 1.9.9 2.6 0" />
+        </>
+      ) : (
+        <>
+          <circle cx="8.5" cy="10" r="0.9" fill="currentColor" stroke="none" />
+          <circle cx="15.5" cy="10" r="0.9" fill="currentColor" stroke="none" />
+        </>
+      )}
+      <path d="M9.3 15.3c1.6.9 3.8.9 5.4 0" />
     </svg>
   );
 }
 
-type Strength = { score: number; label: string; color: string };
+type Strength = { score: number; color: string };
 
 function getStrength(password: string): Strength {
-  if (!password) return { score: 0, label: "", color: "" };
-
+  if (!password) return { score: 0, color: "" };
   let score = 0;
   if (password.length >= 8) score++;
   if (password.length >= 12) score++;
   if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score++;
   if (/\d/.test(password)) score++;
   if (/[^A-Za-z0-9]/.test(password)) score++;
+  if (score <= 2) return { score: 1, color: "text-red-500" };
+  if (score === 3) return { score: 2, color: "text-brand-yellow" };
+  if (score === 4) return { score: 3, color: "text-brand-green/70" };
+  return { score: 4, color: "text-brand-green" };
+}
 
-  if (score <= 2) return { score: 1, label: "Weak", color: "bg-red-500" };
-  if (score === 3) return { score: 2, label: "Fair", color: "bg-brand-yellow" };
-  if (score === 4) return { score: 3, label: "Good", color: "bg-brand-green/70" };
-  return { score: 4, label: "Strong", color: "bg-brand-green" };
+// Chunked suggestion — grouped like a phone number so it's easy to read
+const SUGGEST_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
+function suggestPassword(): string {
+  const seg = () =>
+    Array.from(
+      { length: 4 },
+      () => SUGGEST_CHARS[crypto.getRandomValues(new Uint8Array(1))[0] % SUGGEST_CHARS.length]
+    ).join("");
+  return `${seg()}-${seg()}-${seg()}`;
 }
 
 export default function PasswordInput({
@@ -52,9 +73,13 @@ export default function PasswordInput({
   showStrength = false,
   required = true,
   minLength,
+  bare = false,
 }: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
+  const [suggestion, setSuggestion] = useState(suggestPassword);
   const strength = showStrength ? getStrength(value) : null;
+  const R = 7;
+  const CIRC = 2 * Math.PI * R;
 
   return (
     <div>
@@ -66,45 +91,75 @@ export default function PasswordInput({
           required={required}
           autoComplete={autoComplete}
           minLength={minLength}
-          className="w-full px-4 py-4 pr-12 bg-white border border-brand-grey/15 rounded-2xl
-            font-body text-base text-brand-navy placeholder:text-brand-grey/40
-            shadow-sm
-            focus:outline-none focus:border-brand-burgundy focus:ring-2 focus:ring-brand-burgundy/20
-            transition-all"
+          aria-label={placeholder}
+          className={bare
+            ? "w-full px-4 py-4 pr-12 bg-transparent font-mono tracking-wider text-base text-brand-navy placeholder:font-body placeholder:tracking-normal placeholder:text-brand-grey/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-burgundy/25 transition-colors"
+            : "w-full px-4 py-4 pr-12 bg-white border border-brand-grey/15 rounded-2xl font-mono tracking-wider text-base text-brand-navy placeholder:font-body placeholder:tracking-normal placeholder:text-brand-grey/40 shadow-sm focus:outline-none focus:border-brand-burgundy focus:ring-2 focus:ring-brand-burgundy/20 transition-all"}
           placeholder={placeholder}
         />
         <button
           type="button"
           onClick={() => setVisible(!visible)}
           aria-label={visible ? "Hide password" : "Show password"}
-          className="absolute right-4 top-1/2 -translate-y-1/2
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 w-11 h-11
+            flex items-center justify-center rounded-xl
             text-brand-grey/50 hover:text-brand-navy transition-colors"
         >
-          <EyeIcon open={visible} />
+          <Face away={visible} />
         </button>
       </div>
 
+      {/* Chunked suggestion — appears when the field is empty */}
+      {showStrength && !value && (
+        <button
+          type="button"
+          onClick={() => {
+            onChange(suggestion);
+            setSuggestion(suggestPassword());
+          }}
+          className="mt-2.5 flex items-center gap-2 font-body text-xs text-brand-burgundy
+            hover:underline underline-offset-2"
+        >
+          Use suggested:
+          <span className="font-mono tracking-wider">{suggestion}</span>
+        </button>
+      )}
+
+      {/* Closure ring — fills as strength grows, closes at strong */}
       {showStrength && value.length > 0 && strength && (
-        <div className="mt-3">
-          {/* Segmented bar */}
-          <div className="flex gap-1.5">
-            {[1, 2, 3, 4].map((segment) => (
-              <div
-                key={segment}
-                className={`h-1 flex-1 rounded-full transition-all duration-300 ${
-                  segment <= strength.score ? strength.color : "bg-brand-grey/15"
-                }`}
+        <div className="mt-3 flex items-center gap-2.5">
+          <svg width="20" height="20" viewBox="0 0 20 20" className="-rotate-90">
+            <circle
+              cx="10" cy="10" r={R} fill="none"
+              stroke="currentColor" strokeWidth="2.5"
+              className="text-brand-grey/15"
+            />
+            <circle
+              cx="10" cy="10" r={R} fill="none"
+              stroke="currentColor" strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeDasharray={CIRC}
+              strokeDashoffset={CIRC * (1 - strength.score / 4)}
+              className={`${strength.color} transition-all duration-300`}
+            />
+            {strength.score === 4 && (
+              <path
+                d="M6.5 10.2l2.4 2.4 4.6-4.8"
+                fill="none" stroke="currentColor" strokeWidth="1.8"
+                strokeLinecap="round" strokeLinejoin="round"
+                className="text-brand-green"
               />
-            ))}
-          </div>
-          <p className="font-body text-xs text-brand-grey mt-1.5">
-            {strength.label}
-            {strength.score < 4 && (
-              <span className="text-brand-grey/50">
-                {" "}— use 12+ characters with mixed case, numbers & symbols
-              </span>
             )}
-          </p>
+          </svg>
+          {strength.score < 4 ? (
+            <p className="font-body text-xs text-brand-grey/60">
+              Keep going — 12+ characters, mixed case, numbers & symbols
+            </p>
+          ) : (
+            <p className="font-body text-xs text-brand-green">
+              Strong password
+            </p>
+          )}
         </div>
       )}
     </div>

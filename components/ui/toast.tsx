@@ -5,18 +5,24 @@ import { AnimatePresence, motion } from "framer-motion";
 
 type ToastVariant = "success" | "error" | "info" | "warning";
 
+interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 interface Toast {
   id: number;
   message: string;
   variant: ToastVariant;
+  action?: ToastAction;
 }
 
 interface ToastContextValue {
-  toast: (message: string, variant?: ToastVariant) => void;
-  success: (message: string) => void;
-  error: (message: string) => void;
-  info: (message: string) => void;
-  warning: (message: string) => void;
+  toast: (message: string, variant?: ToastVariant, action?: ToastAction) => void;
+  success: (message: string, action?: ToastAction) => void;
+  error: (message: string, action?: ToastAction) => void;
+  info: (message: string, action?: ToastAction) => void;
+  warning: (message: string, action?: ToastAction) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -72,27 +78,32 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toast = useCallback(
-    (message: string, variant: ToastVariant = "info") => {
+    (message: string, variant: ToastVariant = "info", action?: ToastAction) => {
       const id = Date.now() + Math.random();
-      setToasts((t) => [...t, { id, message, variant }]);
-      setTimeout(() => remove(id), 4000);
+      setToasts((t) => [...t, { id, message, variant, action }]);
+      setTimeout(() => remove(id), action ? 5000 : 4000);
     },
     [remove]
   );
 
   const value: ToastContextValue = {
     toast,
-    success: (m) => toast(m, "success"),
-    error: (m) => toast(m, "error"),
-    info: (m) => toast(m, "info"),
-    warning: (m) => toast(m, "warning"),
+    success: (m, a) => toast(m, "success", a),
+    error: (m, a) => toast(m, "error", a),
+    info: (m, a) => toast(m, "info", a),
+    warning: (m, a) => toast(m, "warning", a),
   };
 
   return (
     <ToastContext.Provider value={value}>
       {children}
       {/* Toast viewport — fixed top-center */}
-      <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 items-center w-full px-4 pointer-events-none">
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="false"
+        className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 items-center w-full px-4 pointer-events-none"
+      >
         <AnimatePresence>
           {toasts.map((t) => {
             const variant = VARIANTS[t.variant];
@@ -119,6 +130,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 <span className="font-body text-sm text-brand-navy leading-snug">
                   {t.message}
                 </span>
+                {t.action && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      t.action!.onClick();
+                      remove(t.id);
+                    }}
+                    className="font-body text-sm font-semibold text-brand-burgundy
+                      shrink-0 -mr-1 px-2 py-1 rounded-lg active:bg-brand-grey/10"
+                  >
+                    {t.action.label}
+                  </button>
+                )}
               </motion.div>
             );
           })}

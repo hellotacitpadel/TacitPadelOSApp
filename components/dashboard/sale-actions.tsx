@@ -9,6 +9,10 @@ import {
   getSaleDeleteImpact,
 } from "@/app/admin-panel/(modules)/sales/actions";
 import SaleNew, { type EditSalePrefill } from "@/components/dashboard/sale-new";
+import { useToast } from "@/components/ui/toast";
+import { callOrQueue } from "@/components/ui/offline-queue";
+import SlideToConfirm from "@/components/ui/slide-to-confirm";
+import HoldToFill from "@/components/ui/hold-to-fill";
 
 type Impact = {
   ledger: { id: string; item: string; signed_amount_idr: number | null }[];
@@ -31,6 +35,8 @@ export default function SaleActions({
   prefill: EditSalePrefill;
 }) {
   const router = useRouter();
+  const { info, error: toastError } = useToast();
+  const deleteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [mode, setMode] = useState<"menu" | "edit" | "delete">("menu");
   const [impact, setImpact] = useState<Impact | null>(null);
@@ -60,15 +66,29 @@ export default function SaleActions({
   }
 
   function remove() {
-    startTransition(async () => {
-      const r = await deleteSale(saleId);
-      if (r.error) {
-        setError(r.error);
-        return;
-      }
-      router.push("/admin-panel/sales");
-      router.refresh();
+    close();
+    info(`Deleting ${saleTitle}…`, {
+      label: "Undo",
+      onClick: () => {
+        if (deleteTimer.current) clearTimeout(deleteTimer.current);
+      },
     });
+    deleteTimer.current = setTimeout(() => {
+      startTransition(async () => {
+        const r = await callOrQueue("deleteSale", saleId, () => deleteSale(saleId));
+        if (r.queued) {
+          info("Offline — delete queued, will sync when reconnected");
+          router.push("/admin-panel/sales");
+          return;
+        }
+        if (r.error) {
+          toastError(r.error);
+          return;
+        }
+        router.push("/admin-panel/sales");
+        router.refresh();
+      });
+    }, 4800);
   }
 
   const deleteConfirm = (
@@ -107,7 +127,7 @@ export default function SaleActions({
       <button
         onClick={() => setMenuOpen((v) => !v)}
         aria-label="Sale actions"
-        className="w-9 h-9 rounded-full bg-brand-navy/[0.06] text-brand-navy
+        className="w-11 h-11 rounded-full bg-brand-navy/[0.06] text-brand-navy
           flex items-center justify-center active:scale-95 transition-all"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
@@ -182,7 +202,7 @@ export default function SaleActions({
                   <button
                     onClick={close}
                     aria-label="Close"
-                    className="w-8 h-8 rounded-full bg-brand-navy/5 text-brand-navy flex items-center justify-center"
+                    className="w-11 h-11 rounded-full bg-brand-navy/5 text-brand-navy flex items-center justify-center"
                   >
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
                       <path d="M18 6L6 18M6 6l12 12" />
@@ -192,14 +212,12 @@ export default function SaleActions({
                 <div className="px-6">{deleteConfirm}</div>
                 <div className="px-6 pt-5">
                   {error && <p className="mb-3 font-body text-xs text-red-600">{error}</p>}
-                  <button
-                    onClick={remove}
+                  <HoldToFill
+                    label="Hold to delete"
+                    onConfirm={remove}
                     disabled={pending || !impact}
-                    className="w-full py-3.5 rounded-2xl bg-red-600 font-body font-semibold
-                      text-white disabled:opacity-50 active:scale-[0.99] transition"
-                  >
-                    {pending ? "…" : "Delete sale"}
-                  </button>
+                    pending={pending}
+                  />
                 </div>
               </motion.div>
               <div className="hidden sm:flex fixed inset-0 z-[90] items-center justify-center p-4 pointer-events-none">
@@ -217,7 +235,7 @@ export default function SaleActions({
                     <button
                       onClick={close}
                       aria-label="Close"
-                      className="w-8 h-8 rounded-full bg-brand-navy/5 text-brand-navy flex items-center justify-center"
+                      className="w-11 h-11 rounded-full bg-brand-navy/5 text-brand-navy flex items-center justify-center"
                     >
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
                         <path d="M18 6L6 18M6 6l12 12" />
@@ -227,14 +245,12 @@ export default function SaleActions({
                   {deleteConfirm}
                   <div className="pt-5">
                     {error && <p className="mb-3 font-body text-xs text-red-600">{error}</p>}
-                    <button
-                      onClick={remove}
+                    <SlideToConfirm
+                      label="Slide to delete"
+                      onConfirm={remove}
                       disabled={pending || !impact}
-                      className="w-full py-3.5 rounded-2xl bg-red-600 font-body font-semibold
-                        text-white disabled:opacity-50 active:scale-[0.99] transition"
-                    >
-                      {pending ? "…" : "Delete sale"}
-                    </button>
+                      pending={pending}
+                    />
                   </div>
                 </motion.div>
               </div>

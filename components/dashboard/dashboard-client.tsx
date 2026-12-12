@@ -1,9 +1,11 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import NotionIcon from "./notion-icon";
 import { StatusPill } from "./detail";
+import RollingNumber from "@/components/ui/rolling-number";
 
 const TZ = "Asia/Jakarta";
 
@@ -32,7 +34,6 @@ interface SaleItem {
 }
 
 interface Props {
-  firstName: string;
   isSupervisor: boolean;
   todayEvents: EventItem[];
   upNext: EventItem[];
@@ -70,16 +71,7 @@ const item = {
   show: { opacity: 1, y: 0, transition: { duration: 0.25, ease: [0.32, 0.72, 0, 1] } },
 };
 
-function greeting() {
-  const h = parseInt(
-    new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "numeric", hour12: false }).format(new Date()),
-    10
-  );
-  return h < 11 ? "Good morning" : h < 15 ? "Good afternoon" : h < 19 ? "Good evening" : "Good night";
-}
-
 export default function DashboardClient({
-  firstName,
   isSupervisor,
   todayEvents,
   upNext,
@@ -91,7 +83,6 @@ export default function DashboardClient({
   draftCount,
   recentSales,
 }: Props) {
-  const today = new Date();
 
   const attention = [
     inboxCount > 0 && {
@@ -107,57 +98,6 @@ export default function DashboardClient({
       color: "bg-red-500/10 text-red-600",
     },
   ].filter(Boolean) as { label: string; count: number; href: string; color: string }[];
-
-  const actions = [
-    {
-      label: "New Event", href: "/admin-panel/events", bg: "bg-brand-burgundy",
-      icon: (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="4" width="18" height="17" rx="3" />
-          <path d="M8 2v4M16 2v4M3 10h18M12 14v6M9 17h6" />
-        </svg>
-      ),
-    },
-    {
-      label: "Record Sale", href: "/admin-panel/sales", bg: "bg-brand-navy",
-      icon: (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M4 7h16v13H4zM4 7l2-3h12l2 3M9 12h6" />
-        </svg>
-      ),
-    },
-    {
-      label: "Add Person", href: "/admin-panel/people", bg: "bg-brand-green",
-      icon: (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="10" cy="8" r="4" />
-          <path d="M4 21c0-4 3-6 6-6s6 2 6 6M19 8v6M16 11h6" />
-        </svg>
-      ),
-    },
-    isSupervisor
-      ? {
-          label: "Ledger", href: "/admin-panel/ledger", bg: "bg-brand-grey",
-          icon: (
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5" />
-            </svg>
-          ),
-        }
-      : {
-          label: "Tasks", href: "/admin-panel/tasks", bg: "bg-brand-grey",
-          icon: (
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 12l4 4L19 6" />
-            </svg>
-          ),
-        },
-  ];
 
   const eventRow = (e: EventItem, showDay: boolean) => (
     <motion.div key={e.id} variants={item}>
@@ -196,46 +136,88 @@ export default function DashboardClient({
   );
 
   return (
-    <motion.div variants={list} initial="hidden" animate="show" className="space-y-5">
+    <motion.div variants={list} initial="hidden" animate="show" className="relative space-y-5">
       {/* Greeting */}
-      <motion.div variants={item}>
-        <h3 className="font-heading text-2xl text-brand-navy">
-          {greeting()}, {firstName}
-        </h3>
-        <p className="font-body text-brand-grey text-sm mt-0.5">
-          {new Intl.DateTimeFormat("en-GB", {
-            timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric",
-          }).format(today)}
-        </p>
+      <motion.div variants={item} className="sm:hidden">
+        <Link href="/admin-panel" aria-label="Tacit Padel home" className="inline-block">
+          <Image
+            src="/images/tacit-padel-logo-burgundy.png"
+            alt="tacit padel"
+            width={1689}
+            height={810}
+            priority
+            className="w-32 h-auto"
+          />
+        </Link>
       </motion.div>
 
-      {/* Today hero */}
+      {/* Today hero — unified split card on mobile, separate tiles on desktop */}
       <motion.div
         variants={item}
-        className="bg-brand-burgundy rounded-2xl p-5 text-white
-          flex items-stretch divide-x divide-white/15"
+        className="relative overflow-hidden bg-brand-burgundy rounded-2xl p-5 text-white
+          flex items-stretch sm:p-0 sm:bg-transparent sm:rounded-none sm:overflow-visible
+          sm:grid sm:grid-cols-2 sm:gap-4"
       >
-        <Link href="/admin-panel/sales?filter=today" className="flex-1 pr-4 active:opacity-80">
-          <p className="font-body text-[11px] uppercase tracking-widest text-white/50">
-            Revenue today
-          </p>
-          <p className="font-heading text-[26px] leading-8 mt-1 text-brand-yellow">
-            {idr(revenueToday)}
-          </p>
-          <p className="font-body text-[11px] text-white/50 mt-0.5">
-            {salesTodayCount} sale{salesTodayCount === 1 ? "" : "s"}
-          </p>
+        <div
+          aria-hidden
+          className="pointer-events-none select-none absolute inset-0 opacity-[0.07] blur-[1.5px] sm:hidden"
+          style={{
+            backgroundImage: "url('/images/tacit-padel-logo.png')",
+            backgroundSize: "76px auto",
+            backgroundRepeat: "repeat",
+          }}
+        />
+        <Link
+          href="/admin-panel/sales?filter=today"
+          className="relative flex-1 pr-4 active:opacity-80
+            sm:rounded-2xl sm:bg-brand-burgundy sm:p-6 sm:overflow-hidden"
+        >
+          <div
+            aria-hidden
+            className="pointer-events-none select-none hidden sm:block absolute inset-0 opacity-[0.07] blur-[1.5px]"
+            style={{
+              backgroundImage: "url('/images/tacit-padel-logo.png')",
+              backgroundSize: "76px auto",
+              backgroundRepeat: "repeat",
+            }}
+          />
+          <div className="relative">
+            <p className="font-body text-[11px] uppercase tracking-widest text-white/50">
+              Revenue today
+            </p>
+            <p className="font-heading text-[26px] sm:text-[34px] leading-8 sm:leading-10 mt-1 text-brand-yellow">
+              <RollingNumber value={idr(revenueToday)} />
+            </p>
+            <p className="font-body text-[11px] text-white/50 mt-0.5">
+              {salesTodayCount} sale{salesTodayCount === 1 ? "" : "s"}
+            </p>
+          </div>
         </Link>
-        <Link href="/admin-panel/events?filter=today" className="flex-1 pl-4 active:opacity-80">
-          <p className="font-body text-[11px] uppercase tracking-widest text-white/50">
-            Events today
-          </p>
-          <p className="font-heading text-[26px] leading-8 mt-1">
-            {todayEvents.length}
-          </p>
-          <p className="font-body text-[11px] text-white/50 mt-0.5">
-            {weekCount} this week
-          </p>
+        <Link
+          href="/admin-panel/events?filter=today"
+          className="relative flex-1 pl-4 border-l border-white/15 active:opacity-80
+            sm:border-l-0 sm:pl-6 sm:rounded-2xl sm:bg-brand-burgundy sm:p-6 sm:overflow-hidden"
+        >
+          <div
+            aria-hidden
+            className="pointer-events-none select-none hidden sm:block absolute inset-0 opacity-[0.07] blur-[1.5px]"
+            style={{
+              backgroundImage: "url('/images/tacit-padel-logo.png')",
+              backgroundSize: "76px auto",
+              backgroundRepeat: "repeat",
+            }}
+          />
+          <div className="relative">
+            <p className="font-body text-[11px] uppercase tracking-widest text-white/50">
+              Events today
+            </p>
+            <p className="font-heading text-[26px] sm:text-[34px] leading-8 sm:leading-10 mt-1">
+              <RollingNumber value={String(todayEvents.length)} />
+            </p>
+            <p className="font-body text-[11px] text-white/50 mt-0.5">
+              {weekCount} this week
+            </p>
+          </div>
         </Link>
       </motion.div>
 
@@ -259,13 +241,22 @@ export default function DashboardClient({
       {/* Today's schedule */}
       <motion.section variants={item}>
         <div className="flex items-center justify-between mb-2 px-1">
-          <h4 className="font-heading text-[15px] text-brand-navy">Today&apos;s schedule</h4>
+          <h4 className="font-heading text-[15px] text-brand-navy sm:static sticky top-0 z-10 bg-brand-off-white py-2 -my-1">Today&apos;s schedule</h4>
         </div>
         <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-hidden">
           {todayEvents.length === 0 ? (
-            <p className="px-5 py-8 font-body text-sm text-brand-grey text-center">
-              Nothing scheduled today — enjoy the quiet.
-            </p>
+            <div className="px-5 py-8 text-center">
+              <p className="font-body text-sm text-brand-grey">
+                Nothing scheduled today — enjoy the quiet.
+              </p>
+              <Link
+                href="/admin-panel/events"
+                className="inline-block mt-3 font-body text-sm font-semibold text-brand-burgundy
+                  px-4 py-2 rounded-xl active:bg-brand-burgundy/[0.06]"
+              >
+                Schedule an event
+              </Link>
+            </div>
           ) : (
             <div className="divide-y divide-brand-grey/10">
               {todayEvents.map((e) => eventRow(e, false))}
@@ -274,39 +265,25 @@ export default function DashboardClient({
         </div>
       </motion.section>
 
-      {/* Quick actions — app-grid icons */}
-      <motion.section variants={item}>
-        <h4 className="font-heading text-[15px] text-brand-navy mb-2 px-1">Quick actions</h4>
-        <div className="grid grid-cols-4 gap-2.5">
-          {actions.map((a) => (
-            <Link
-              key={a.label}
-              href={a.href}
-              className="bg-white rounded-2xl border border-brand-grey/10 p-3
-                flex flex-col items-center gap-2 active:scale-95 transition-transform"
-            >
-              <span
-                className={`w-10 h-10 rounded-full ${a.bg} text-white
-                  flex items-center justify-center`}
-              >
-                {a.icon}
-              </span>
-              <span className="font-body text-[11px] font-medium text-brand-navy text-center leading-tight">
-                {a.label}
-              </span>
-            </Link>
-          ))}
-        </div>
-      </motion.section>
-
       {/* Up next — tomorrow onwards */}
       {upNext.length > 0 && (
         <motion.section variants={item}>
-          <h4 className="font-heading text-[15px] text-brand-navy mb-2 px-1">Up next</h4>
+          <h4 className="font-heading text-[15px] text-brand-navy mb-2 px-1 sm:static sticky top-0 z-10 bg-brand-off-white py-2 -my-1">Up next</h4>
           <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-hidden">
             <div className="divide-y divide-brand-grey/10">
               {upNext.map((e) => eventRow(e, true))}
             </div>
+            <Link
+              href="/admin-panel/events"
+              className="flex items-center justify-center gap-1 px-5 py-3 border-t border-brand-grey/10
+                font-body text-[13px] font-medium text-brand-burgundy active:bg-brand-off-white"
+            >
+              All events
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2.5" strokeLinecap="round">
+                <path d="M9 6l6 6-6 6" />
+              </svg>
+            </Link>
           </div>
         </motion.section>
       )}
@@ -314,16 +291,22 @@ export default function DashboardClient({
       {/* Recent sales */}
       <motion.section variants={item}>
         <div className="flex items-center justify-between mb-2 px-1">
-          <h4 className="font-heading text-[15px] text-brand-navy">Recent sales</h4>
-          <Link href="/admin-panel/sales" className="font-body text-xs text-brand-burgundy">
-            All sales
-          </Link>
+          <h4 className="font-heading text-[15px] text-brand-navy sm:static sticky top-0 z-10 bg-brand-off-white py-2 -my-1">Recent sales</h4>
         </div>
         <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-hidden">
           {recentSales.length === 0 ? (
-            <p className="px-5 py-8 font-body text-sm text-brand-grey text-center">
-              No sales recorded yet.
-            </p>
+            <div className="px-5 py-8 text-center">
+              <p className="font-body text-sm text-brand-grey">
+                No sales recorded yet.
+              </p>
+              <Link
+                href="/admin-panel/sales"
+                className="inline-block mt-3 font-body text-sm font-semibold text-brand-burgundy
+                  px-4 py-2 rounded-xl active:bg-brand-burgundy/[0.06]"
+              >
+                Record a sale
+              </Link>
+            </div>
           ) : (
             <div className="divide-y divide-brand-grey/10">
               {recentSales.map((s) => (
@@ -333,7 +316,7 @@ export default function DashboardClient({
                     className="px-4 sm:px-5 py-3 flex items-center gap-3
                       active:bg-brand-off-white transition-colors"
                   >
-                    <NotionIcon name={s.icon_name} color={s.icon_color} size={16} className="shrink-0" />
+                    <NotionIcon name={s.icon_name} color={s.icon_color} fallback="barcode" size={16} className="shrink-0" />
                     <span className="flex-1 min-w-0">
                       <span className="block font-body text-[13px] font-medium text-brand-navy truncate">
                         {clean(s.title)}
@@ -352,6 +335,17 @@ export default function DashboardClient({
               ))}
             </div>
           )}
+          <Link
+            href="/admin-panel/sales"
+            className="flex items-center justify-center gap-1 px-5 py-3 border-t border-brand-grey/10
+              font-body text-[13px] font-medium text-brand-burgundy active:bg-brand-off-white"
+          >
+            All sales
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="2.5" strokeLinecap="round">
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </Link>
         </div>
       </motion.section>
     </motion.div>

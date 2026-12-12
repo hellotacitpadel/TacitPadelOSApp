@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { motion } from "framer-motion";
 import NotionIcon from "./notion-icon";
+import Highlight from "@/components/ui/highlight";
 
 export interface DirectoryInvoice {
   id: string;
@@ -48,14 +49,14 @@ function sectionLabel(key: string) {
 
 const list = {
   hidden: {},
-  show: { transition: { staggerChildren: 0.015 } },
+  show: { transition: { staggerChildren: 0.04 } },
 };
 const row = {
   hidden: { opacity: 0, y: 8 },
   show: { opacity: 1, y: 0, transition: { duration: 0.22, ease: [0.32, 0.72, 0, 1] } },
 };
 
-export default function InvoicesDirectory({ invoices }: { invoices: DirectoryInvoice[] }) {
+export default function InvoicesDirectory({ invoices, q = "" }: { invoices: DirectoryInvoice[]; q?: string }) {
   const sections = useMemo(() => {
     const map = new Map<string, DirectoryInvoice[]>();
     for (const s of invoices) {
@@ -96,7 +97,7 @@ export default function InvoicesDirectory({ invoices }: { invoices: DirectoryInv
                   <div className="flex-1 min-w-0">
                     <p className="font-body text-brand-navy font-medium truncate flex items-center gap-1.5">
                       <NotionIcon name={s.icon_name} color={s.icon_color} className="shrink-0 -mt-px" />
-                      <span className="truncate">{s.title.replace(/_/g, " — ").replace(/\s+/g, " ").trim()}</span>
+                      <span className="truncate"><Highlight text={s.title.replace(/_/g, " — ").replace(/\s+/g, " ").trim()} query={q} /></span>
                     </p>
                     <p className="font-body text-brand-grey text-[13px] truncate">
                       {[

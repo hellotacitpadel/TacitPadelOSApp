@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
+import Highlight from "@/components/ui/highlight";
 
 export interface DirectoryTask {
   id: string;
@@ -62,8 +63,10 @@ const row = {
 
 export default function TasksDirectory({
   groups,
+  q = "",
 }: {
   groups: { label: string; tone: "red" | "navy" | "grey"; tasks: DirectoryTask[] }[];
+  q?: string;
 }) {
   return (
     <div className="space-y-5">
@@ -107,7 +110,7 @@ export default function TasksDirectory({
                             : "text-brand-navy font-medium"
                         }`}
                       >
-                        {t.title}
+                        <Highlight text={t.title} query={q} />
                       </p>
                       <p className="font-body text-[11px] text-brand-grey truncate mt-0.5 capitalize">
                         {[t.status.replace(/_/g, " "), t.task_type?.replace(/_/g, " ")]

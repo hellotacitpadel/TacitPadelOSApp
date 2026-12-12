@@ -1,4 +1,5 @@
 import { Icon } from "./dashboard-shell";
+import CollapsingHeader from "@/components/ui/collapsing-header";
 
 interface ModulePageProps {
   title: string;
@@ -19,14 +20,8 @@ export default function ModulePage({
 }: ModulePageProps) {
   return (
     <div>
-      {/* Module header */}
-      <div className="mb-8 flex items-start justify-between gap-4">
-        <div>
-          <h3 className="font-heading text-2xl text-brand-navy">{title}</h3>
-          <p className="font-body text-brand-grey mt-1">{subtitle}</p>
-        </div>
-        {action}
-      </div>
+      {/* Module header — large title collapses into the top bar on scroll */}
+      <CollapsingHeader title={title} subtitle={subtitle} action={action} />
 
       {children ?? (
         <div className="bg-white rounded-2xl border border-brand-grey/10 p-12 text-center">
@@ -36,6 +31,9 @@ export default function ModulePage({
           <p className="font-body text-brand-grey">
             {emptyText ?? "Nothing here yet."}
           </p>
+          {action && (
+            <div className="mt-6 flex justify-center">{action}</div>
+          )}
         </div>
       )}
     </div>

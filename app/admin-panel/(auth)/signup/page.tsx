@@ -4,6 +4,7 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import PasswordInput from "@/components/auth/password-input";
 import AuthShell from "@/components/auth/auth-shell";
+import AsyncButton, { type AsyncStatus } from "@/components/ui/async-button";
 import { useToast } from "@/components/ui/toast";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
@@ -55,16 +56,18 @@ export default function SignupPage() {
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState<AsyncStatus>("idle");
   const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
   const [mailUrl, setMailUrl] = useState<string | null>(null);
   const router = useRouter();
   const supabase = createClient();
-  const { success, error: showError } = useToast();
+  const { success } = useToast();
+  const [formError, setFormError] = useState("");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
+    setFormError("");
+    setStatus("loading");
 
     const { data, error } = await supabase.auth.signUp({
       email,
@@ -75,16 +78,25 @@ export default function SignupPage() {
       },
     });
 
-    setLoading(false);
-
     if (error) {
-      showError(error.message);
+      setFormError(
+        /already registered|already been registered|User already/i.test(error.message)
+          ? "That email already has an account — sign in instead."
+          : /rate limit/i.test(error.message)
+            ? "Too many attempts — wait a minute and try again."
+            : error.message
+      );
+      setStatus("error");
+      setTimeout(() => setStatus("idle"), 600);
     } else if (data.user) {
+      setStatus("success");
       if (data.session) {
         // Email confirmation disabled — go straight in
-        success("Account created");
-        router.push("/admin-panel/dashboard");
-        router.refresh();
+        setTimeout(() => {
+          success("Account created");
+          router.push("/admin-panel/dashboard");
+          router.refresh();
+        }, 450);
       } else {
         // Email confirmation required — show confirmation screen
         setConfirmEmail(email);
@@ -141,8 +153,8 @@ export default function SignupPage() {
             href={mailUrl ?? "#"}
             target="_blank"
             rel="noopener noreferrer"
-            className={`block w-full py-4 mt-8 bg-brand-burgundy text-brand-off-white rounded-2xl
-              font-heading tracking-wide uppercase text-sm shadow-sm
+            className={`block w-full py-3.5 mt-8 bg-brand-burgundy text-brand-off-white rounded-2xl
+              font-body font-semibold text-[15px]
               hover:bg-brand-burgundy/90 active:scale-[0.98] transition-all
               ${!mailUrl ? "opacity-50 pointer-events-none" : ""}`}
           >
@@ -164,11 +176,9 @@ export default function SignupPage() {
         /* Signup form */
         <>
           <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-body text-brand-navy mb-2">
-                  First name
-                </label>
+            <div className="bg-white rounded-2xl border border-brand-grey/15 shadow-sm
+              overflow-hidden divide-y divide-brand-grey/10">
+              <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-brand-grey/10">
                 <input
                   type="text"
                   value={firstName}
@@ -176,77 +186,64 @@ export default function SignupPage() {
                   required
                   autoComplete="given-name"
                   autoFocus
-                  className="w-full px-4 py-4 bg-white border border-brand-grey/15 rounded-2xl
-                    font-body text-base text-brand-navy placeholder:text-brand-grey/40
-                    shadow-sm
-                    focus:outline-none focus:border-brand-burgundy focus:ring-2 focus:ring-brand-burgundy/20
-                    transition-all"
-                  placeholder="John"
+                  className="w-full px-4 py-4 bg-transparent font-body text-base text-brand-navy
+                    placeholder:text-brand-grey/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-burgundy/25"
+                  aria-label="First name"
+
+                  placeholder="First name"
                 />
-              </div>
-              <div>
-                <label className="block text-sm font-body text-brand-navy mb-2">
-                  Last name
-                </label>
                 <input
                   type="text"
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
                   autoComplete="family-name"
-                  className="w-full px-4 py-4 bg-white border border-brand-grey/15 rounded-2xl
-                    font-body text-base text-brand-navy placeholder:text-brand-grey/40
-                    shadow-sm
-                    focus:outline-none focus:border-brand-burgundy focus:ring-2 focus:ring-brand-burgundy/20
-                    transition-all"
-                  placeholder="Doe"
+                  className="w-full px-4 py-4 bg-transparent font-body text-base text-brand-navy
+                    placeholder:text-brand-grey/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-burgundy/25"
+                  aria-label="Last name"
+
+                  placeholder="Last name"
                 />
               </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-body text-brand-navy mb-2">
-                Email
-              </label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 autoComplete="email"
-                className="w-full px-4 py-4 bg-white border border-brand-grey/15 rounded-2xl
-                  font-body text-base text-brand-navy placeholder:text-brand-grey/40
-                  shadow-sm
-                  focus:outline-none focus:border-brand-burgundy focus:ring-2 focus:ring-brand-burgundy/20
-                  transition-all"
-                placeholder="you@example.com"
-              />
-            </div>
+                className="w-full px-4 py-4 bg-transparent font-body text-base text-brand-navy
+                  placeholder:text-brand-grey/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-burgundy/25"
+                aria-label="Email"
 
-            <div>
-              <label className="block text-sm font-body text-brand-navy mb-2">
-                Password
-              </label>
+                placeholder="Email"
+              />
               <PasswordInput
                 value={password}
                 onChange={setPassword}
                 autoComplete="new-password"
                 minLength={8}
                 showStrength
-                placeholder="At least 8 characters"
+                placeholder="Password (8+ characters)"
+                bare
               />
             </div>
 
-            <button
+            {formError && (
+              <p role="alert" className="font-body text-[13px] text-red-600 px-1 -mt-1">
+                {formError}
+              </p>
+            )}
+
+            <AsyncButton
               type="submit"
-              disabled={loading}
-              className="w-full py-4 bg-brand-burgundy text-brand-off-white rounded-2xl
-                font-heading tracking-wide uppercase text-sm shadow-sm
+              status={status}
+              className="w-full py-3.5 bg-brand-burgundy text-brand-off-white rounded-2xl
+                font-body font-semibold text-[15px]
                 hover:bg-brand-burgundy/90 active:scale-[0.98]
-                disabled:opacity-50 disabled:cursor-not-allowed
+                disabled:opacity-70 disabled:cursor-not-allowed
                 transition-all"
             >
-              {loading ? "Creating account..." : "Sign Up"}
-            </button>
+              Sign Up
+            </AsyncButton>
           </form>
 
           <p className="text-center mt-8 font-body text-brand-grey text-sm">

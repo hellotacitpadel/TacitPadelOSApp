@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
+import { useMenuKeyboard } from "@/components/ui/use-menu-keyboard";
 
 const SORTS = [
   { value: "recent", label: "Most recent" },
@@ -22,6 +23,7 @@ export default function LedgerSort() {
   const [pos, setPos] = useState({ top: 0, left: 0 });
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const menuRef = useMenuKeyboard(!!mode, close);
 
   const current = searchParams.get("sort") ?? "recent";
 
@@ -75,11 +77,11 @@ export default function LedgerSort() {
   }
 
   const rows = (
-    <div className="rounded-2xl bg-brand-off-white/70 divide-y divide-brand-grey/10 overflow-hidden">
+    <div ref={menuRef} role="menu" className="rounded-2xl bg-brand-off-white/70 divide-y divide-brand-grey/10 overflow-hidden">
       {SORTS.map((s) => {
         const active = current === s.value;
         return (
-          <button
+          <button role="menuitem"
             key={s.value}
             onClick={() => apply(s.value)}
             className={`w-full flex items-center justify-between px-4 py-2.5
@@ -105,7 +107,7 @@ export default function LedgerSort() {
 
   return (
     <>
-      <button
+      <button role="menuitem"
         ref={btnRef}
         onClick={() => (mode ? close() : open())}
         aria-label="Sort"

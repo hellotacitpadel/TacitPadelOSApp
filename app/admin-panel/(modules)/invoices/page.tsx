@@ -32,7 +32,9 @@ export default async function InvoicesPage({
     .from("invoices")
     .select(
       "id, title, invoice_ref, status, period, invoice_date, due_date, payment_date, net_payable_idr, icon_name, icon_color, created_at"
-    );
+    )
+    .order("invoice_date", { ascending: false })
+    .limit(5000);
   const all = invoices ?? [];
 
   // ---- Analytics ----
@@ -161,7 +163,7 @@ export default async function InvoicesPage({
         )}
 
         {pageRows.length > 0 ? (
-          <InvoicesDirectory invoices={pageRows} />
+          <InvoicesDirectory invoices={pageRows} q={q} />
         ) : (
           <div className="bg-white rounded-2xl border border-brand-grey/10 p-10 text-center">
             <p className="font-body text-brand-grey text-sm">

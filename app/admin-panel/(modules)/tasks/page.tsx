@@ -54,7 +54,9 @@ export default async function TasksPage({
     .select(
       `id, title, status, task_type, priority, db_group, deadline, scheduled, created_at,
        task_responsible(person_id, people(first_name, last_name))`
-    );
+    )
+    .order("created_at", { ascending: false })
+    .limit(2000);
   const all = (data ?? []) as TaskRow[];
 
   // Global audit feed — latest task changes across the directory
@@ -246,7 +248,7 @@ export default async function TasksPage({
         )}
 
         {groups.length > 0 ? (
-          <TasksDirectory groups={groups} />
+          <TasksDirectory groups={groups} q={q} />
         ) : (
           <div className="bg-white rounded-2xl border border-brand-grey/10 p-10 text-center">
             <p className="font-body text-brand-grey text-sm">

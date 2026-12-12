@@ -53,7 +53,9 @@ export default async function EmployeesPage({
       ),
     supabase
       .from("employee_payments")
-      .select("id, kind, employee_profile_id, pay_period, amount_idr"),
+      .select("id, kind, employee_profile_id, pay_period, amount_idr")
+      .order("pay_period", { ascending: false })
+      .limit(5000),
   ]);
   const all = (profileData ?? []) as ProfileRow[];
   const payments = (paymentData ?? []) as PaymentRow[];
@@ -182,7 +184,7 @@ export default async function EmployeesPage({
         )}
 
         {pageRows.length > 0 ? (
-          <EmployeesDirectory employees={pageRows} />
+          <EmployeesDirectory employees={pageRows} q={q} />
         ) : (
           <div className="bg-white rounded-2xl border border-brand-grey/10 p-10 text-center">
             <p className="font-body text-brand-grey text-sm">

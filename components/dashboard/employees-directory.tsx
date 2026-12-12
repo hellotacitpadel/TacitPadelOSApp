@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { motion } from "framer-motion";
 import NotionIcon from "./notion-icon";
+import Highlight from "@/components/ui/highlight";
 
 export interface DirectoryEmployee {
   id: string;
@@ -48,14 +49,14 @@ function initials(name: string) {
 
 const list = {
   hidden: {},
-  show: { transition: { staggerChildren: 0.015 } },
+  show: { transition: { staggerChildren: 0.04 } },
 };
 const row = {
   hidden: { opacity: 0, y: 8 },
   show: { opacity: 1, y: 0, transition: { duration: 0.22, ease: [0.32, 0.72, 0, 1] } },
 };
 
-export default function EmployeesDirectory({ employees }: { employees: DirectoryEmployee[] }) {
+export default function EmployeesDirectory({ employees, q = "" }: { employees: DirectoryEmployee[]; q?: string }) {
   const sections = useMemo(() => {
     const order = ["coach", "staff", "other"];
     const map = new Map<string, DirectoryEmployee[]>();
@@ -113,7 +114,7 @@ export default function EmployeesDirectory({ employees }: { employees: Directory
 
                   <div className="flex-1 min-w-0">
                     <p className="font-body text-brand-navy font-medium truncate">
-                      {e.name}
+                      <Highlight text={e.name} query={q} />
                     </p>
                     <p className="font-body text-brand-grey text-[13px] truncate">
                       {[

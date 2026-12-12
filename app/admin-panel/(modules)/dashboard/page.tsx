@@ -4,7 +4,7 @@ import { getDashboardContext } from "@/lib/dashboard";
 const TZ = "Asia/Jakarta";
 
 export default async function DashboardPage() {
-  const { supabase, firstName, roles } = await getDashboardContext();
+  const { supabase, roles } = await getDashboardContext();
   const isSupervisor = roles.some((r) => r === "supervisor" || r === "admin");
 
   // WIB day boundaries
@@ -69,7 +69,7 @@ export default async function DashboardPage() {
 
   return (
     <DashboardClient
-      firstName={firstName}
+
       isSupervisor={isSupervisor}
       todayEvents={todayEvents}
       upNext={upNext}

@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
+import Highlight from "@/components/ui/highlight";
+import { useExpandNav } from "@/components/ui/expand-nav";
 import NotionIcon from "./notion-icon";
 
 export interface DirectoryEntry {
@@ -79,7 +81,7 @@ const clean = (s: string) =>
 
 const list = {
   hidden: {},
-  show: { transition: { staggerChildren: 0.015 } },
+  show: { transition: { staggerChildren: 0.04 } },
 };
 const row = {
   hidden: { opacity: 0, y: 8 },
@@ -254,8 +256,22 @@ export function LedgerTablePrefsProvider({ children }: { children: React.ReactNo
   );
 }
 
-export default function LedgerDirectory({ entries }: { entries: DirectoryEntry[] }) {
+export default function LedgerDirectory({
+  entries,
+  q = "",
+}: {
+  entries: DirectoryEntry[];
+  q?: string;
+}) {
   const router = useRouter();
+  const expandNav = useExpandNav();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const clearHref = useMemo(() => {
+    const prm = new URLSearchParams(searchParams.toString());
+    prm.delete("q");
+    return `${pathname}?${prm.toString()}`;
+  }, [pathname, searchParams]);
   const {
     hiddenCols, colWidths, setColWidths, groupBy, dragging, startColDrag, colOrder,
   } = useTablePrefs();
@@ -387,7 +403,7 @@ export default function LedgerDirectory({ entries }: { entries: DirectoryEntry[]
             <span className="min-w-0">
               <span className="block font-body text-[13px] font-medium text-brand-navy
                 leading-5 truncate">
-                {clean(e.item)}
+                <Highlight text={clean(e.item)} query={q} />
               </span>
               <span className="block font-body text-[11px] text-brand-grey/60 leading-4 truncate">
                 {e.sale_ref ?? ""}
@@ -534,7 +550,15 @@ export default function LedgerDirectory({ entries }: { entries: DirectoryEntry[]
     return (
       <tr
         key={e.id}
-        onClick={() => router.push(`/admin-panel/ledger/${e.id}`)}
+        tabIndex={0}
+        role="link"
+        aria-label={clean(e.item)}
+        onKeyDown={(ev) => {
+          if (ev.key !== "Enter" && ev.key !== " ") return;
+          ev.preventDefault();
+          router.push(`/admin-panel/ledger/${e.id}`);
+        }}
+        onClick={(ev) => expandNav(`/admin-panel/ledger/${e.id}`, ev.currentTarget)}
         className="group cursor-pointer hover:bg-brand-off-white/60 transition-colors
           divide-x divide-brand-grey/10"
       >
@@ -545,6 +569,11 @@ export default function LedgerDirectory({ entries }: { entries: DirectoryEntry[]
 
   return (
     <>
+    {q && (
+      <p className="px-1 pb-3 font-body text-[13px] text-brand-grey">
+        {entries.length} result{entries.length === 1 ? "" : "s"} for &ldquo;{q}&rdquo;
+      </p>
+    )}
     {/* Notion-style table — desktop default */}
     <div className="hidden sm:block relative">
       <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-auto
@@ -619,7 +648,20 @@ export default function LedgerDirectory({ entries }: { entries: DirectoryEntry[]
         </tbody>
       </table>
       {entries.length === 0 && (
-        <p className="px-4 py-10 text-center font-body text-sm text-brand-grey">No entries.</p>
+        <div className="px-4 py-10 text-center">
+          <p className="font-body text-sm text-brand-grey">
+            {q ? <>No entries match &ldquo;{q}&rdquo;.</> : "No entries."}
+          </p>
+          {q && (
+            <Link
+              href={clearHref}
+              className="inline-block mt-2 font-body text-[13px] font-semibold
+                text-brand-burgundy px-3 py-1.5 rounded-lg active:bg-brand-burgundy/[0.06]"
+            >
+              Clear search
+            </Link>
+          )}
+        </div>
       )}
       {hasMore && (
         <button
@@ -653,6 +695,7 @@ export default function LedgerDirectory({ entries }: { entries: DirectoryEntry[]
                 <motion.div key={e.id} variants={row}>
                   <Link
                     href={`/admin-panel/ledger/${e.id}`}
+                    onClick={(ev) => expandNav(`/admin-panel/ledger/${e.id}`, ev.currentTarget)}
                     className="pl-0 pr-3 py-3 flex items-center gap-3
                       active:bg-brand-off-white transition-colors cursor-pointer block"
                   >
@@ -666,7 +709,7 @@ export default function LedgerDirectory({ entries }: { entries: DirectoryEntry[]
                     <div className="flex-1 min-w-0">
                       <p className="font-body text-brand-navy font-medium truncate flex items-center gap-1.5">
                         <NotionIcon name={e.icon_name} color={e.icon_color} className="shrink-0 -mt-px" />
-                        <span className="truncate">{clean(e.item)}</span>
+                        <span className="truncate"><Highlight text={clean(e.item)} query={q} /></span>
                       </p>
                       <p className="font-body text-brand-grey text-[13px] truncate">
                         {[
@@ -868,7 +911,7 @@ export function LedgerViewMenu() {
                         >
                           <span
                             className={`absolute left-[2px] top-[2px] w-[15px] h-[15px] rounded-full
-                              bg-white shadow-sm transition-transform duration-200
+                              bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]
                               ${hidden ? "" : "translate-x-[13px]"}`}
                           />
                         </button>

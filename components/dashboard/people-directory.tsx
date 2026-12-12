@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { motion } from "framer-motion";
+import Highlight from "@/components/ui/highlight";
 
 export interface DirectoryPerson {
   id: string;
@@ -37,7 +38,7 @@ const displayName = (p: DirectoryPerson) =>
 
 const list = {
   hidden: {},
-  show: { transition: { staggerChildren: 0.015 } },
+  show: { transition: { staggerChildren: 0.04 } },
 };
 const row = {
   hidden: { opacity: 0, y: 8 },
@@ -47,9 +48,11 @@ const row = {
 export default function PeopleDirectory({
   people,
   grouped = true,
+  q = "",
 }: {
   people: DirectoryPerson[];
   grouped?: boolean;
+  q?: string;
 }) {
   // iOS Contacts-style alphabetical sections (flat when sorting non-alpha)
   const sections = useMemo(() => {
@@ -72,6 +75,12 @@ export default function PeopleDirectory({
   }, [people, grouped]);
 
   return (
+    <>
+    {q && (
+      <p className="px-1 pb-3 font-body text-[13px] text-brand-grey">
+        {people.length} result{people.length === 1 ? "" : "s"} for &ldquo;{q}&rdquo;
+      </p>
+    )}
     <motion.div
       variants={list}
       initial="hidden"
@@ -112,7 +121,7 @@ export default function PeopleDirectory({
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-body text-brand-navy font-medium truncate">
-                      {displayName(person)}
+                      <Highlight text={displayName(person)} query={q} />
                       {person.coach_level && (
                         <span className="ml-2 font-body text-[10px] uppercase tracking-wide text-brand-green">
                           {person.coach_level.replace(/_/g, " ")}
@@ -149,5 +158,6 @@ export default function PeopleDirectory({
         </div>
       ))}
     </motion.div>
+    </>
   );
 }

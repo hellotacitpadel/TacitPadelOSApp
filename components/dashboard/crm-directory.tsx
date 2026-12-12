@@ -41,7 +41,7 @@ function initials(name: string) {
 
 const list = {
   hidden: {},
-  show: { transition: { staggerChildren: 0.015 } },
+  show: { transition: { staggerChildren: 0.04 } },
 };
 const row = {
   hidden: { opacity: 0, y: 8 },

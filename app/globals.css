@@ -43,3 +43,13 @@ h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-heading);
   font-weight: 700;
 }
+
+/* Keyboard focus rings — visible on links/buttons/rows, suppressed for mouse */
+a:focus-visible,
+button:focus-visible,
+[role="button"]:focus-visible,
+tr[tabindex]:focus-visible {
+  outline: 2px solid rgba(110, 21, 39, 0.55);
+  outline-offset: 2px;
+  border-radius: 4px;
+}

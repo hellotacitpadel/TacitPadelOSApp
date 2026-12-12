@@ -26,7 +26,7 @@ export default function EmployeesFilters({ role, q }: { role: string; q: string 
       else p.delete("q");
       p.delete("page");
       router.push(`${pathname}?${p.toString()}`);
-    }, 350);
+    }, 150);
     return () => clearTimeout(t);
   }, [query, pathname, router, searchParams]);
 
@@ -69,7 +69,7 @@ export default function EmployeesFilters({ role, q }: { role: string; q: string 
                 transition={{ type: "spring", damping: 20, stiffness: 400 }}
                 onClick={() => setQuery("")}
                 aria-label="Clear search"
-                className="absolute right-3 top-1/2 w-6 h-6
+                className="absolute right-2 top-1/2 w-9 h-9
                   rounded-full bg-brand-grey/25 text-brand-off-white
                   flex items-center justify-center
                   hover:bg-brand-grey/40 transition-colors"

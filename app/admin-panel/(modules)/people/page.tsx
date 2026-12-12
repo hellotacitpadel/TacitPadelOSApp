@@ -186,9 +186,9 @@ export default async function PeoplePage({
       : null,
   }));
 
-  const pageHref = (p: number) => {
+  const pageHref = (p: number, includeQ = true) => {
     const params = new URLSearchParams();
-    if (q) params.set("q", q);
+    if (q && includeQ) params.set("q", q);
     if (status) params.set("status", status);
     if (filter) params.set("filter", filter);
     if (type) params.set("type", type);
@@ -288,6 +288,7 @@ export default async function PeoplePage({
             key={[status, filter, type, level, interest, account, sort, q, page].join("|")}
             people={people}
             grouped={!sort || sort.startsWith("name")}
+            q={q}
           />
         ) : (
           <div className="bg-white rounded-2xl border border-brand-grey/10 py-16 text-center">
@@ -295,6 +296,15 @@ export default async function PeoplePage({
               No people match{q ? ` “${q}”` : ""}
               {status ? ` in ${status}` : ""}.
             </p>
+            {q && (
+              <Link
+                href={pageHref(1, false)}
+                className="inline-block mt-3 font-body text-sm font-semibold
+                  text-brand-burgundy px-4 py-2 rounded-xl active:bg-brand-burgundy/[0.06]"
+              >
+                Clear search
+              </Link>
+            )}
           </div>
         )}
 

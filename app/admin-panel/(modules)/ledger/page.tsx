@@ -362,7 +362,7 @@ export default async function LedgerPage({
         )}
 
         {pageRows.length > 0 ? (
-          <LedgerDirectory entries={pageRows} />
+          <LedgerDirectory entries={pageRows} q={q} />
         ) : (
           <div className="bg-white rounded-2xl border border-brand-grey/10 p-10 text-center">
             <p className="font-body text-brand-grey text-sm">

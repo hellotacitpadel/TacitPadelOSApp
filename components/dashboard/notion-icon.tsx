@@ -58,30 +58,41 @@ export default function NotionIcon({
   size = 15,
   className = "",
   chip = false,
+  fallback,
 }: {
   name: string | null;
   color: string | null;
   size?: number;
   className?: string;
   chip?: boolean;
+  // Named fallback icon shown when `name` is null or unrecognised —
+  // keeps row layouts aligned for records without a Notion page icon.
+  fallback?: string;
 }) {
-  if (!name) return null;
-  const hex = notionColors[color ?? ""] ?? notionColors.default;
+  // Fall back only when the original logic would render null:
+  // no name, or a long unrecognised name (file path/URL).
+  const rendersNull = !name || (!notionPaths[name] && name.length > 8);
+  const resolved = rendersNull && fallback ? fallback : name;
+  if (!resolved) return null;
+  // A fallback isn't the record's real icon — keep it neutral grey,
+  // ignoring whatever icon_color the row happens to carry.
+  const hex =
+    rendersNull && fallback ? notionColors.default : notionColors[color ?? ""] ?? notionColors.default;
 
   // Emoji or external/file URL stored in icon_name — render as text
-  if (!/^[a-z0-9-]+$/i.test(name) || !notionPaths[name]) {
-    if (name.length <= 8) {
+  if (!/^[a-z0-9-]+$/i.test(resolved) || !notionPaths[resolved]) {
+    if (resolved.length <= 8) {
       return (
         <span className={className} style={{ fontSize: size, lineHeight: 1 }}>
-          {name}
+          {resolved}
         </span>
       );
     }
     return null;
   }
 
-  const filled = filledIcons.has(name);
-  const composed = composedIcons[name];
+  const filled = filledIcons.has(resolved);
+  const composed = composedIcons[resolved];
   const svg = (
     <svg
       width={size}
@@ -101,7 +112,7 @@ export default function NotionIcon({
           ))}
         </>
       ) : (
-        <path d={notionPaths[name]} fillRule={filled ? "evenodd" : undefined} />
+        <path d={notionPaths[resolved]} fillRule={filled ? "evenodd" : undefined} />
       )}
     </svg>
   );

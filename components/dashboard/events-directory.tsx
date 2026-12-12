@@ -3,10 +3,23 @@
 import Link from "next/link";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import NotionIcon, { notionColors } from "./notion-icon";
 import { offeringOf } from "@/lib/finance";
-import { EventsHourGrid } from "./events-calendar";
+import dynamic from "next/dynamic";
+const EventsHourGrid = dynamic(
+  () => import("./events-calendar").then((m) => m.EventsHourGrid),
+  { ssr: false }
+);
+import SwipeableRow, { type SwipeAction } from "@/components/ui/swipeable-row";
+import RowContextMenu from "@/components/ui/row-context-menu";
+import SelectCheck from "@/components/ui/select-check";
+import Highlight from "@/components/ui/highlight";
+import SelectionBar from "@/components/ui/selection-bar";
+import { useExpandNav } from "@/components/ui/expand-nav";
+import { useToast } from "@/components/ui/toast";
+import { callOrQueue, queuedDeletedIds, QUEUE_CHANGED } from "@/components/ui/offline-queue";
+import { deleteEvent } from "@/app/admin-panel/(modules)/events/actions";
 
 export interface DirectoryEvent {
   id: string;
@@ -96,7 +109,7 @@ const clean = (s: string) =>
 
 const list = {
   hidden: {},
-  show: { transition: { staggerChildren: 0.015 } },
+  show: { transition: { staggerChildren: 0.04 } },
 };
 const row = {
   hidden: { opacity: 0, y: 8 },
@@ -303,10 +316,102 @@ export function TablePrefsProvider({ children }: { children: React.ReactNode }) 
 
 export default function EventsDirectory({
   events,
+  q = "",
 }: {
   events: DirectoryEvent[];
+  q?: string;
 }) {
   const router = useRouter();
+  const expandNav = useExpandNav();
+  const { info, error: toastError } = useToast();
+  const deleteTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // Optimistic delete — hidden rows vanish instantly; Undo restores them.
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  // Hide rows whose delete is still sitting in the offline queue (queued
+  // from a detail page), so they don't reappear as ghosts until synced.
+  // On queue changes (cancel/sync), un-hide ids no longer queued — but
+  // never touch ids hidden by in-flight optimistic deletes.
+  const queuedIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const apply = () => {
+      const qd = queuedDeletedIds("deleteEvent");
+      setHiddenIds((prev) => {
+        const n = new Set(prev);
+        queuedIdsRef.current.forEach((id) => n.delete(id));
+        qd.forEach((id) => n.add(id));
+        return n;
+      });
+      queuedIdsRef.current = qd;
+    };
+    apply();
+    window.addEventListener(QUEUE_CHANGED, apply);
+    return () => window.removeEventListener(QUEUE_CHANGED, apply);
+  }, []);
+  const unhide = (ids: string[]) =>
+    setHiddenIds((prev) => {
+      const n = new Set(prev);
+      ids.forEach((id) => n.delete(id));
+      return n;
+    });
+  const doDelete = (e: DirectoryEvent) => doDeleteMany([e.id], clean(e.title));
+  const doDeleteMany = (ids: string[], label: string) => {
+    setHiddenIds((prev) => new Set([...prev, ...ids]));
+    info(`Deleting ${label}…`, {
+      label: "Undo",
+      onClick: () => {
+        ids.forEach((id) => clearTimeout(deleteTimers.current[id]));
+        unhide(ids);
+      },
+    });
+    ids.forEach((id) => {
+      deleteTimers.current[id] = setTimeout(async () => {
+        const r = await callOrQueue("deleteEvent", id, () => deleteEvent(id));
+        if (r.queued) {
+          info("Offline — delete queued, will sync when reconnected");
+        } else if (r.error) {
+          toastError(r.error);
+          unhide([id]);
+        } else router.refresh();
+      }, 4800);
+    });
+  };
+  const rowActions = (e: DirectoryEvent): SwipeAction[] => [{
+    label: "Delete",
+    color: "bg-red-600",
+    icon: (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6" />
+      </svg>
+    ),
+    onAction: () => doDelete(e),
+  }];
+
+  // Batch selection — null = not selecting. Entered via row context menu
+  // ("Select") on mobile or right-click on a desktop table row.
+  const [selected, setSelected] = useState<Set<string> | null>(null);
+  const selecting = selected !== null;
+  const sel = selected ?? new Set<string>();
+  const toggleSel = (id: string) =>
+    setSelected((prev) => {
+      const n = new Set(prev ?? []);
+      if (n.has(id)) n.delete(id); else n.add(id);
+      return n;
+    });
+  const batchDelete = () => {
+    const ids = [...sel];
+    setSelected(null);
+    doDeleteMany(ids, `${ids.length} event${ids.length === 1 ? "" : "s"}`);
+  };
+  useEffect(() => {
+    if (!selecting) return;
+    const h = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelected(null);
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [selecting]);
+
   const {
     layout, hiddenCols, colWidths, setColWidths, groupBy, dragging, startColDrag, colOrder,
   } = useTablePrefs();
@@ -357,13 +462,14 @@ export default function EventsDirectory({
   const sections = useMemo(() => {
     const map = new Map<string, DirectoryEvent[]>();
     for (const e of events.slice(0, shown)) {
+      if (hiddenIds.has(e.id)) continue;
       const k = e.scheduled_start ? dayKeyOf(e.scheduled_start) : "unscheduled";
       const arr = map.get(k) ?? [];
       arr.push(e);
       map.set(k, arr);
     }
     return [...map.entries()];
-  }, [events, shown]);
+  }, [events, shown, hiddenIds]);
 
   const statusPill = (s: string) => (
     <span
@@ -381,6 +487,7 @@ export default function EventsDirectory({
   const childrenOf = useMemo(() => {
     const m = new Map<string, DirectoryEvent[]>();
     for (const e of events) {
+      if (hiddenIds.has(e.id)) continue;
       if (e.parent_id && eventIds.has(e.parent_id)) {
         m.set(e.parent_id, [...(m.get(e.parent_id) ?? []), e]);
       }
@@ -388,8 +495,10 @@ export default function EventsDirectory({
     for (const arr of m.values())
       arr.sort((a, b) => (a.scheduled_start ?? "9999").localeCompare(b.scheduled_start ?? "9999"));
     return m;
-  }, [events, eventIds]);
-  const topLevel = events.filter((e) => !(e.parent_id && eventIds.has(e.parent_id)));
+  }, [events, eventIds, hiddenIds]);
+  const topLevel = events.filter(
+    (e) => !hiddenIds.has(e.id) && !(e.parent_id && eventIds.has(e.parent_id))
+  );
 
   // Group-by: partition top-level rows into labeled sections (order preserved)
   const groups = useMemo(() => {
@@ -470,11 +579,12 @@ export default function EventsDirectory({
       event: (
         <td
           key="event"
-          className="sticky left-0 z-10 px-4 py-2.5 overflow-hidden bg-white
-            group-hover:bg-brand-off-white transition-colors
-            shadow-[inset_-1px_0_0_0_rgba(120,119,116,0.25)]"
+          className={`sticky left-0 z-10 px-4 py-2.5 overflow-hidden transition-colors
+            shadow-[inset_-1px_0_0_0_rgba(120,119,116,0.25)]
+            ${sel.has(e.id) ? "bg-brand-burgundy/5" : "bg-white group-hover:bg-brand-off-white"}`}
         >
           <span className="flex items-center gap-1.5" style={{ paddingLeft: depth * 22 }}>
+            {selecting && <SelectCheck checked={sel.has(e.id)} />}
             {kids.length > 0 ? (
               <button
                 onClick={(ev) => { ev.stopPropagation(); toggleExpand(e.id); }}
@@ -498,7 +608,7 @@ export default function EventsDirectory({
             <span className="font-body text-[13px] font-medium text-brand-navy
               leading-5 line-clamp-2 min-w-0">
               {depth === 0 && e.parent_id && "↳ "}
-              {clean(e.title)}
+              <Highlight text={clean(e.title)} query={q} />
             </span>
           </span>
         </td>
@@ -650,9 +760,30 @@ export default function EventsDirectory({
     return (
       <React.Fragment key={e.id}>
         <tr
-          onClick={() => router.push(`/admin-panel/events/${e.id}`)}
-          className="group cursor-pointer hover:bg-brand-off-white/60 transition-colors
-            divide-x divide-brand-grey/10"
+          tabIndex={0}
+          role="link"
+          aria-label={clean(e.title)}
+          onKeyDown={(ev) => {
+            if (ev.key !== "Enter" && ev.key !== " ") return;
+            ev.preventDefault();
+            if (selecting) toggleSel(e.id);
+            else router.push(`/admin-panel/events/${e.id}`);
+          }}
+          onClick={(ev) => {
+            if (selecting) toggleSel(e.id);
+            else expandNav(`/admin-panel/events/${e.id}`, ev.currentTarget);
+          }}
+          onContextMenu={(ev) => {
+            ev.preventDefault();
+            navigator.vibrate?.(10);
+            setSelected((prev) => {
+              const n = new Set(prev ?? []);
+              n.add(e.id);
+              return n;
+            });
+          }}
+          className={`group cursor-pointer transition-colors divide-x divide-brand-grey/10
+            ${sel.has(e.id) ? "bg-brand-burgundy/5" : "hover:bg-brand-off-white/60"}`}
         >
           {visibleCols.map((k) => cells[k])}
         </tr>
@@ -740,7 +871,11 @@ export default function EventsDirectory({
         </tbody>
       </table>
       {events.length === 0 && (
-        <p className="px-4 py-10 text-center font-body text-sm text-brand-grey">No events.</p>
+        <p className="px-4 py-10 text-center font-body text-sm text-brand-grey">
+          {q
+            ? <>No events match &ldquo;{q}&rdquo;. <button onClick={() => router.push("/admin-panel/events")} className="text-brand-burgundy underline">Clear search</button></>
+            : "No events."}
+        </p>
       )}
       {hasMore && (
         <button
@@ -769,58 +904,107 @@ export default function EventsDirectory({
           </div>
           <div className="bg-white rounded-2xl border border-brand-grey/10
             overflow-hidden divide-y divide-brand-grey/10">
-            {items.map((e) => (
+            {items.map((e) => {
+              const inner = (
+                <>
+                  {selecting && <SelectCheck checked={sel.has(e.id)} />}
+                  {/* Product color spine — flush with the card's left edge */}
+                  <span
+                    className={`w-1 self-stretch rounded-r-full shrink-0 ${
+                      e.product_code ? productBars[e.product_code] ?? "bg-brand-grey/20" : "bg-brand-grey/15"
+                    }`}
+                  />
+                  {/* Notion page icon */}
+                  <div className="w-8 shrink-0 flex items-center justify-center">
+                    <NotionIcon name={e.icon_name} color={e.icon_color} size={20} />
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <p className="font-body text-brand-navy font-medium truncate flex items-center gap-1.5">
+                      {(e.kind === "session" || e.kind === "enrollment") && (
+                        <span className="text-brand-grey/50 mr-0">↳</span>
+                      )}
+                      <span className="truncate"><Highlight text={clean(e.title)} query={q} /></span>
+                    </p>
+                    <p className="font-body text-brand-grey text-[13px] truncate">
+                      {[
+                        e.scheduled_start && timeFmt.format(new Date(e.scheduled_start)),
+                        e.court_name,
+                        e.students > 0 && `${e.students} student${e.students === 1 ? "" : "s"}`,
+                        e.children > 0 && `${e.children} item${e.children === 1 ? "" : "s"}`,
+                      ].filter(Boolean).join(" · ") || (e.event_type?.replace(/_/g, " ") ?? "")}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {statusPill(e.status)}
+                    <svg
+                      className="text-brand-grey/40"
+                      width="16" height="16" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M9 6l6 6-6 6" />
+                    </svg>
+                  </div>
+                </>
+              );
+              return (
               <motion.div
                 key={e.id}
                 variants={row}
+                layout
               >
+              {selecting ? (
+                <button
+                  onClick={() => toggleSel(e.id)}
+                  className={`w-full text-left pl-3 pr-3 py-3 flex items-center gap-3
+                    transition-colors cursor-pointer
+                    ${sel.has(e.id) ? "bg-brand-burgundy/5" : "active:bg-brand-off-white"}`}
+                >
+                  {inner}
+                </button>
+              ) : (
+              <RowContextMenu
+                title={clean(e.title)}
+                actions={[
+                  {
+                    label: "Open event",
+                    onAction: () => router.push(`/admin-panel/events/${e.id}`),
+                  },
+                  {
+                    label: "Copy title",
+                    onAction: () => navigator.clipboard.writeText(clean(e.title)),
+                  },
+                  {
+                    label: "Select",
+                    onAction: () => setSelected(new Set([e.id])),
+                  },
+                  {
+                    label: "Delete event",
+                    destructive: true,
+                    onAction: () => doDelete(e),
+                  },
+                ]}
+              >
+              <SwipeableRow actions={rowActions(e)}>
               <Link
                 href={`/admin-panel/events/${e.id}`}
+                onClick={(ev) => {
+                  ev.preventDefault();
+                  expandNav(`/admin-panel/events/${e.id}`, ev.currentTarget);
+                }}
                 className="pl-0 pr-3 py-3 flex items-center gap-3
                   active:bg-brand-off-white transition-colors cursor-pointer block"
               >
-                {/* Product color spine — flush with the card's left edge */}
-                <span
-                  className={`w-1 self-stretch rounded-r-full shrink-0 ${
-                    e.product_code ? productBars[e.product_code] ?? "bg-brand-grey/20" : "bg-brand-grey/15"
-                  }`}
-                />
-                {/* Notion page icon */}
-                <div className="w-8 shrink-0 flex items-center justify-center">
-                  <NotionIcon name={e.icon_name} color={e.icon_color} size={20} />
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <p className="font-body text-brand-navy font-medium truncate flex items-center gap-1.5">
-                    {(e.kind === "session" || e.kind === "enrollment") && (
-                      <span className="text-brand-grey/50 mr-0">↳</span>
-                    )}
-                    <span className="truncate">{clean(e.title)}</span>
-                  </p>
-                  <p className="font-body text-brand-grey text-[13px] truncate">
-                    {[
-                      e.scheduled_start && timeFmt.format(new Date(e.scheduled_start)),
-                      e.court_name,
-                      e.students > 0 && `${e.students} student${e.students === 1 ? "" : "s"}`,
-                      e.children > 0 && `${e.children} item${e.children === 1 ? "" : "s"}`,
-                    ].filter(Boolean).join(" · ") || (e.event_type?.replace(/_/g, " ") ?? "")}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  {statusPill(e.status)}
-                  <svg
-                    className="text-brand-grey/40"
-                    width="16" height="16" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M9 6l6 6-6 6" />
-                  </svg>
-                </div>
+                {inner}
               </Link>
+              </SwipeableRow>
+              </RowContextMenu>
+              )}
               </motion.div>
-            ))}
+              );
+            })}
           </div>
         </div>
       ))}
@@ -835,6 +1019,18 @@ export default function EventsDirectory({
         </button>
       )}
     </motion.div>
+
+    <AnimatePresence>
+      {selecting && (
+        <SelectionBar
+          count={sel.size}
+          onSelectAll={() => setSelected(new Set(events.slice(0, shown).map((e) => e.id)))}
+          onClear={() => setSelected(new Set())}
+          onDelete={batchDelete}
+          onDone={() => setSelected(null)}
+        />
+      )}
+    </AnimatePresence>
     </>
   );
 }
@@ -986,7 +1182,7 @@ export function TableViewMenu() {
                         >
                           <span
                             className={`absolute left-[2px] top-[2px] w-[15px] h-[15px] rounded-full
-                              bg-white shadow-sm transition-transform duration-200
+                              bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]
                               ${hidden ? "" : "translate-x-[13px]"}`}
                           />
                         </button>

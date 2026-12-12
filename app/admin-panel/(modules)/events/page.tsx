@@ -454,7 +454,14 @@ export default async function EventsPage({
         )}
 
         {pageRows.length > 0 ? (
-          <EventsDirectory events={pageRows} />
+          <>
+            {q && (
+              <p className="px-1 pb-3 font-body text-[13px] text-brand-grey">
+                {pageRows.length} result{pageRows.length === 1 ? "" : "s"} for &ldquo;{q}&rdquo;
+              </p>
+            )}
+            <EventsDirectory events={pageRows} q={q} />
+          </>
         ) : (
           <div className="bg-white rounded-2xl border border-brand-grey/10 p-10 text-center">
             <p className="font-body text-brand-grey text-sm">

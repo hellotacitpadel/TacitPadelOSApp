@@ -6,10 +6,10 @@ export default async function AdminPanelLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { firstName, lastName, roles } = await requireRole("staff");
+  const { firstName, lastName, roles, user } = await requireRole("staff");
 
   return (
-    <DashboardShell firstName={firstName} lastName={lastName} roles={roles}>
+    <DashboardShell firstName={firstName} lastName={lastName} email={user.email ?? ""} roles={roles}>
       {children}
     </DashboardShell>
   );

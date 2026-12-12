@@ -33,7 +33,7 @@ export default function CrmFilters({
       if (query) p.set("q", query);
       else p.delete("q");
       router.push(`${pathname}?${p.toString()}`);
-    }, 350);
+    }, 150);
     return () => clearTimeout(t);
   }, [query, pathname, router, searchParams]);
 
@@ -75,7 +75,7 @@ export default function CrmFilters({
               transition={{ type: "spring", damping: 20, stiffness: 400 }}
               onClick={() => setQuery("")}
               aria-label="Clear search"
-              className="absolute right-3 top-1/2 w-6 h-6
+              className="absolute right-2 top-1/2 w-9 h-9
                 rounded-full bg-brand-grey/25 text-brand-off-white
                 flex items-center justify-center
                 hover:bg-brand-grey/40 transition-colors"

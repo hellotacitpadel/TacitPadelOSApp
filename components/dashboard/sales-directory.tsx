@@ -2,8 +2,18 @@
 
 import Link from "next/link";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
+import Highlight from "@/components/ui/highlight";
+import SwipeableRow, { type SwipeAction } from "@/components/ui/swipeable-row";
+import RowContextMenu from "@/components/ui/row-context-menu";
+import SelectCheck from "@/components/ui/select-check";
+import SelectionBar from "@/components/ui/selection-bar";
+import { usePendingSales } from "@/components/ui/pending-sales";
+import { useExpandNav } from "@/components/ui/expand-nav";
+import { useToast } from "@/components/ui/toast";
+import { callOrQueue, queuedDeletedIds, QUEUE_CHANGED } from "@/components/ui/offline-queue";
+import { deleteSale } from "@/app/admin-panel/(modules)/sales/actions";
 import NotionIcon from "./notion-icon";
 
 export interface DirectorySale {
@@ -36,6 +46,8 @@ export interface DirectorySale {
   payment_verified_at: string | null;
   events: { id: string; title: string; icon_name: string | null; icon_color: string | null }[];
   areas: string[];
+  /** Optimistic-create row — injected locally, not yet confirmed by the server */
+  pending?: boolean;
 }
 
 const TZ = "Asia/Jakarta";
@@ -114,7 +126,7 @@ const clean = (s: string) =>
 
 const list = {
   hidden: {},
-  show: { transition: { staggerChildren: 0.015 } },
+  show: { transition: { staggerChildren: 0.04 } },
 };
 const row = {
   hidden: { opacity: 0, y: 8 },
@@ -301,6 +313,7 @@ export default function SalesDirectory({
   sales,
   saleTitles = {},
   verifiedByNames = {},
+  q = "",
 }: {
   sales: DirectorySale[];
   /** sale id → title, for resolving the Group / Item self-relations */
@@ -310,8 +323,108 @@ export default function SalesDirectory({
   >;
   /** sale id → person names who verified its payment */
   verifiedByNames?: Record<string, string[]>;
+  q?: string;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const { info, error: toastError } = useToast();
+  const { pending } = usePendingSales();
+  const expandNav = useExpandNav();
+  const allSales = useMemo(() => [...pending, ...sales], [pending, sales]);
+  const deleteTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // Optimistic delete — hidden rows vanish instantly; Undo restores them.
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  // Hide rows whose delete is still sitting in the offline queue (queued
+  // from a detail page), so they don't reappear as ghosts until synced.
+  // On queue changes (cancel/sync), un-hide ids no longer queued — but
+  // never touch ids hidden by in-flight optimistic deletes.
+  const queuedIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const apply = () => {
+      const qd = queuedDeletedIds("deleteSale");
+      setHiddenIds((prev) => {
+        const n = new Set(prev);
+        queuedIdsRef.current.forEach((id) => n.delete(id));
+        qd.forEach((id) => n.add(id));
+        return n;
+      });
+      queuedIdsRef.current = qd;
+    };
+    apply();
+    window.addEventListener(QUEUE_CHANGED, apply);
+    return () => window.removeEventListener(QUEUE_CHANGED, apply);
+  }, []);
+  const unhide = (ids: string[]) =>
+    setHiddenIds((prev) => {
+      const n = new Set(prev);
+      ids.forEach((id) => n.delete(id));
+      return n;
+    });
+  const doDelete = (s: DirectorySale) => doDeleteMany([s.id], clean(s.title));
+  const doDeleteMany = (ids: string[], label: string) => {
+    setHiddenIds((prev) => new Set([...prev, ...ids]));
+    info(`Deleting ${label}…`, {
+      label: "Undo",
+      onClick: () => {
+        ids.forEach((id) => clearTimeout(deleteTimers.current[id]));
+        unhide(ids);
+      },
+    });
+    ids.forEach((id) => {
+      deleteTimers.current[id] = setTimeout(async () => {
+        const r = await callOrQueue("deleteSale", id, () => deleteSale(id));
+        if (r.queued) {
+          info("Offline — delete queued, will sync when reconnected");
+        } else if (r.error) {
+          toastError(r.error);
+          unhide([id]);
+        } else router.refresh();
+      }, 4800);
+    });
+  };
+  const rowActions = (s: DirectorySale): SwipeAction[] => [{
+    label: "Delete",
+    color: "bg-red-600",
+    icon: (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6" />
+      </svg>
+    ),
+    onAction: () => doDelete(s),
+  }];
+
+  // Batch selection — null = not selecting. Entered via row context menu
+  // ("Select") on mobile or right-click on a desktop table row.
+  const [selected, setSelected] = useState<Set<string> | null>(null);
+  const selecting = selected !== null;
+  const sel = selected ?? new Set<string>();
+  const toggleSel = (id: string) =>
+    setSelected((prev) => {
+      const n = new Set(prev ?? []);
+      if (n.has(id)) n.delete(id); else n.add(id);
+      return n;
+    });
+  const batchDelete = () => {
+    const ids = [...sel];
+    setSelected(null);
+    doDeleteMany(ids, `${ids.length} sale${ids.length === 1 ? "" : "s"}`);
+  };
+  useEffect(() => {
+    if (!selecting) return;
+    const h = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelected(null);
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [selecting]);
+
+  const clearHref = useMemo(() => {
+    const prm = new URLSearchParams(searchParams.toString());
+    prm.delete("q");
+    return `${pathname}?${prm.toString()}`;
+  }, [pathname, searchParams]);
   const {
     hiddenCols, colWidths, setColWidths, groupBy, dragging, startColDrag, colOrder,
   } = useTablePrefs();
@@ -357,12 +470,13 @@ export default function SalesDirectory({
   // iOS-style date sections for the mobile list
   const sections = useMemo(() => {
     const map = new Map<string, DirectorySale[]>();
-    for (const s of sales.slice(0, shown)) {
+    for (const s of allSales.slice(0, shown + pending.length)) {
+      if (hiddenIds.has(s.id)) continue;
       const k = s.revenue_date ? dayKey.format(new Date(s.revenue_date)) : "undated";
       map.set(k, [...(map.get(k) ?? []), s]);
     }
     return [...map.entries()];
-  }, [sales, shown]);
+  }, [allSales, shown, hiddenIds, pending.length]);
 
   const statusPill = (s: string) => (
     <span
@@ -374,9 +488,21 @@ export default function SalesDirectory({
     </span>
   );
 
+  const savingChip = (
+    <span
+      className="inline-flex items-center gap-1.5 font-body text-[11px] px-2.5 py-1
+        rounded-full bg-brand-navy/10 text-brand-navy whitespace-nowrap"
+    >
+      <span className="w-1.5 h-1.5 rounded-full bg-brand-navy animate-pulse" />
+      Saving…
+    </span>
+  );
+
   // Group-by: partition rows into labeled sections (order preserved)
   const groups = useMemo(() => {
-    const paged = sales.slice(0, shown);
+    const paged = allSales
+      .slice(0, shown + pending.length)
+      .filter((s) => !hiddenIds.has(s.id));
     if (groupBy === "none") return [{ key: "all", label: null as string | null, items: paged }];
     const m = new Map<string, DirectorySale[]>();
     for (const s of paged) {
@@ -406,7 +532,7 @@ export default function SalesDirectory({
             : key.replace(/_/g, " "),
       items,
     }));
-  }, [sales, groupBy, shown]);
+  }, [allSales, groupBy, shown, hiddenIds, pending.length]);
 
   const onHeaderDown = (key: ColKey, ev: React.PointerEvent) => {
     if ("locked" in COL_BY_KEY[key] && COL_BY_KEY[key].locked) return;
@@ -457,16 +583,17 @@ export default function SalesDirectory({
       sale: (
         <td
           key="sale"
-          className="sticky left-0 z-10 px-4 py-2.5 overflow-hidden bg-white
-            group-hover:bg-brand-off-white transition-colors
-            shadow-[inset_-1px_0_0_0_rgba(120,119,116,0.25)]"
+          className={`sticky left-0 z-10 px-4 py-2.5 overflow-hidden transition-colors
+            shadow-[inset_-1px_0_0_0_rgba(120,119,116,0.25)]
+            ${sel.has(s.id) ? "bg-brand-burgundy/5" : "bg-white group-hover:bg-brand-off-white"}`}
         >
           <span className="flex items-center gap-1.5">
-            <NotionIcon name={s.icon_name} color={s.icon_color} size={16} />
+            {selecting && <SelectCheck checked={sel.has(s.id)} />}
+            <NotionIcon name={s.icon_name} color={s.icon_color} fallback="barcode" size={16} />
             <span className="min-w-0">
               <span className="block font-body text-[13px] font-medium text-brand-navy
                 leading-5 truncate">
-                {clean(s.title)}
+                <Highlight text={clean(s.title)} query={q} />
               </span>
               <span className="block font-body text-[11px] text-brand-grey/60 leading-4 truncate">
                 {s.sale_role !== "revenue" ? s.sale_role : ""}
@@ -550,7 +677,7 @@ export default function SalesDirectory({
           {idr(s.court_rental_idr) ?? "—"}
         </td>
       ),
-      status: <td key="status" className={td}>{statusPill(s.status)}</td>,
+      status: <td key="status" className={td}>{s.pending ? savingChip : statusPill(s.status)}</td>,
       discount: (
         <td key="discount" className={td}>
           {wrap(
@@ -610,9 +737,35 @@ export default function SalesDirectory({
     return (
       <tr
         key={s.id}
-        onClick={() => router.push(`/admin-panel/sales/${s.id}`)}
-        className="group cursor-pointer hover:bg-brand-off-white/60 transition-colors
-          divide-x divide-brand-grey/10"
+        tabIndex={s.pending ? undefined : 0}
+        role="link"
+        aria-label={clean(s.title)}
+        onKeyDown={(ev) => {
+          if (ev.key !== "Enter" && ev.key !== " ") return;
+          ev.preventDefault();
+          if (s.pending) return;
+          if (selecting) toggleSel(s.id);
+          else router.push(`/admin-panel/sales/${s.id}`);
+        }}
+        onClick={(ev) => {
+          if (s.pending) return;
+          if (selecting) toggleSel(s.id);
+          else expandNav(`/admin-panel/sales/${s.id}`, ev.currentTarget);
+        }}
+        onContextMenu={(e) => {
+          if (s.pending) return;
+          e.preventDefault();
+          navigator.vibrate?.(10);
+          setSelected((prev) => {
+            const n = new Set(prev ?? []);
+            n.add(s.id);
+            return n;
+          });
+        }}
+        className={`group transition-colors divide-x divide-brand-grey/10
+          ${s.pending
+            ? "cursor-default opacity-60"
+            : `cursor-pointer ${sel.has(s.id) ? "bg-brand-burgundy/5" : "hover:bg-brand-off-white/60"}`}`}
       >
         {visibleCols.map((k) => cells[k])}
       </tr>
@@ -621,6 +774,11 @@ export default function SalesDirectory({
 
   return (
     <>
+    {q && (
+      <p className="px-1 pb-3 font-body text-[13px] text-brand-grey">
+        {sales.length} result{sales.length === 1 ? "" : "s"} for &ldquo;{q}&rdquo;
+      </p>
+    )}
     {/* Notion-style table — desktop default */}
     <div className="hidden sm:block relative">
       <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-auto
@@ -695,7 +853,20 @@ export default function SalesDirectory({
         </tbody>
       </table>
       {sales.length === 0 && (
-        <p className="px-4 py-10 text-center font-body text-sm text-brand-grey">No sales.</p>
+        <div className="px-4 py-10 text-center">
+          <p className="font-body text-sm text-brand-grey">
+            {q ? <>No sales match &ldquo;{q}&rdquo;.</> : "No sales."}
+          </p>
+          {q && (
+            <Link
+              href={clearHref}
+              className="inline-block mt-2 font-body text-[13px] font-semibold
+                text-brand-burgundy px-3 py-1.5 rounded-lg active:bg-brand-burgundy/[0.06]"
+            >
+              Clear search
+            </Link>
+          )}
+        </div>
       )}
       {hasMore && (
         <button
@@ -723,13 +894,10 @@ export default function SalesDirectory({
           </div>
           <div className="bg-white rounded-2xl border border-brand-grey/10
             overflow-hidden divide-y divide-brand-grey/10">
-            {items.map((s) => (
-              <motion.div key={s.id} variants={row}>
-                <Link
-                  href={`/admin-panel/sales/${s.id}`}
-                  className="pl-0 pr-3 py-3 flex items-center gap-3
-                    active:bg-brand-off-white transition-colors cursor-pointer block"
-                >
+            {items.map((s) => {
+              const inner = (
+                <>
+                  {selecting && !s.pending && <SelectCheck checked={sel.has(s.id)} />}
                   <span
                     className={`w-1 self-stretch rounded-r-full shrink-0 ${
                       s.sale_type ? typeBars[s.sale_type] ?? "bg-brand-grey/20" : "bg-brand-grey/15"
@@ -738,7 +906,7 @@ export default function SalesDirectory({
                   <div className="flex-1 min-w-0">
                     <p className="font-body text-brand-navy font-medium truncate flex items-center gap-1.5">
                       <NotionIcon name={s.icon_name} color={s.icon_color} className="shrink-0 -mt-px" />
-                      <span className="truncate">{clean(s.title)}</span>
+                      <span className="truncate"><Highlight text={clean(s.title)} query={q} /></span>
                     </p>
                     <p className="font-body text-brand-grey text-[13px] truncate">
                       {[
@@ -752,7 +920,7 @@ export default function SalesDirectory({
                     <span className="font-body text-[13px] font-semibold text-brand-navy tabular-nums">
                       {idr(s.final_charged_price_idr) ?? "—"}
                     </span>
-                    {statusPill(s.status)}
+                    {s.pending ? savingChip : statusPill(s.status)}
                     <svg
                       className="text-brand-grey/40"
                       width="16" height="16" viewBox="0 0 24 24" fill="none"
@@ -762,9 +930,64 @@ export default function SalesDirectory({
                       <path d="M9 6l6 6-6 6" />
                     </svg>
                   </div>
+                </>
+              );
+              return (
+              <motion.div key={s.id} variants={row} layout>
+                {s.pending ? (
+                  <div className="pl-0 pr-3 py-3 flex items-center gap-3 opacity-60">
+                    {inner}
+                  </div>
+                ) : selecting ? (
+                  <button
+                    onClick={() => toggleSel(s.id)}
+                    className={`w-full text-left pl-3 pr-3 py-3 flex items-center gap-3
+                      transition-colors cursor-pointer
+                      ${sel.has(s.id) ? "bg-brand-burgundy/5" : "active:bg-brand-off-white"}`}
+                  >
+                    {inner}
+                  </button>
+                ) : (
+                <RowContextMenu
+                  title={clean(s.title)}
+                  actions={[
+                    {
+                      label: "Open sale",
+                      onAction: () => router.push(`/admin-panel/sales/${s.id}`),
+                    },
+                    {
+                      label: "Copy title",
+                      onAction: () => navigator.clipboard.writeText(clean(s.title)),
+                    },
+                    {
+                      label: "Select",
+                      onAction: () => setSelected(new Set([s.id])),
+                    },
+                    {
+                      label: "Delete sale",
+                      destructive: true,
+                      onAction: () => doDelete(s),
+                    },
+                  ]}
+                >
+                <SwipeableRow actions={rowActions(s)}>
+                <Link
+                  href={`/admin-panel/sales/${s.id}`}
+                  onClick={(ev) => {
+                    ev.preventDefault();
+                    expandNav(`/admin-panel/sales/${s.id}`, ev.currentTarget);
+                  }}
+                  className="pl-0 pr-3 py-3 flex items-center gap-3
+                    active:bg-brand-off-white transition-colors cursor-pointer block"
+                >
+                  {inner}
                 </Link>
+                </SwipeableRow>
+                </RowContextMenu>
+                )}
               </motion.div>
-            ))}
+              );
+            })}
           </div>
         </div>
       ))}
@@ -779,6 +1002,18 @@ export default function SalesDirectory({
         </button>
       )}
     </motion.div>
+
+    <AnimatePresence>
+      {selecting && (
+        <SelectionBar
+          count={sel.size}
+          onSelectAll={() => setSelected(new Set(sales.slice(0, shown).map((s) => s.id)))}
+          onClear={() => setSelected(new Set())}
+          onDelete={batchDelete}
+          onDone={() => setSelected(null)}
+        />
+      )}
+    </AnimatePresence>
     </>
   );
 }
@@ -931,7 +1166,7 @@ export function SalesViewMenu() {
                         >
                           <span
                             className={`absolute left-[2px] top-[2px] w-[15px] h-[15px] rounded-full
-                              bg-white shadow-sm transition-transform duration-200
+                              bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]
                               ${hidden ? "" : "translate-x-[13px]"}`}
                           />
                         </button>

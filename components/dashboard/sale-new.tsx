@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -15,9 +15,13 @@ import {
   type SaleEventPerson,
 } from "@/app/admin-panel/(modules)/sales/actions";
 import { searchEventPeople, type EventPersonHit } from "@/app/admin-panel/(modules)/events/actions";
+import { usePendingSales } from "@/components/ui/pending-sales";
+import { useToast } from "@/components/ui/toast";
+import { callOrQueue } from "@/components/ui/offline-queue";
 import { DateField } from "@/components/dashboard/date-time-picker";
 import { PersonPicker } from "@/components/dashboard/event-new";
 import NotionIcon from "@/components/dashboard/notion-icon";
+import AsyncButton from "@/components/ui/async-button";
 
 const displayName = (p: Pick<SaleEventPerson, "first_name" | "last_name">) =>
   [p.first_name, p.last_name].filter(Boolean).join(" ").trim() || "(unnamed)";
@@ -76,9 +80,12 @@ export default function SaleNew({
   onClose?: () => void;
 }) {
   const router = useRouter();
+  const { add: addPending, remove: removePending } = usePendingSales();
+  const { info, error: toastError } = useToast();
   const [mode, setMode] = useState<"sheet" | "modal" | null>(null);
   const [mounted, setMounted] = useState(false);
   const [pending, start] = useTransition();
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const open = () => setMode(window.innerWidth >= 640 ? "modal" : "sheet");
@@ -231,29 +238,80 @@ export default function SaleNew({
   }
 
   function submit() {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setError(null);
-    start(async () => {
-      const payload = {
-        eventId: ctx!.event.id,
-        studentIds,
-        amountIdr,
-        paymentChannel: channel,
-        paidTo,
-        paymentDate: payDate || undefined,
-        discountReasons: discount.trim() ? [discount.trim()] : undefined,
-        verified,
-        verifiedAt: verified ? new Date().toISOString() : undefined,
-        verifierId: verifier[0]?.id,
-        verificationNote: note.trim() || undefined,
-      };
-      const res = editing
-        ? await updateSale({ saleId: editing.id, ...payload })
-        : await createSale(payload);
-      if (res.error) { setError(res.error); return; }
-      close();
-      reset();
-      if (editing) router.refresh();
-      else if (res.id) router.push(`/admin-panel/sales/${res.id}`);
+    const payload = {
+      eventId: ctx!.event.id,
+      studentIds,
+      amountIdr,
+      paymentChannel: channel,
+      paidTo,
+      paymentDate: payDate || undefined,
+      discountReasons: discount.trim() ? [discount.trim()] : undefined,
+      verified,
+      verifiedAt: verified ? new Date().toISOString() : undefined,
+      verifierId: verifier[0]?.id,
+      verificationNote: note.trim() || undefined,
+    };
+    if (editing) {
+      start(async () => {
+        const res = await updateSale({ saleId: editing.id, ...payload });
+        if (res.error) { submittingRef.current = false; setError(res.error); return; }
+        close();
+        reset();
+        router.refresh();
+      });
+      return;
+    }
+    // Optimistic create — inject a pending row, close instantly, save in background
+    const tempId = `pending-${Date.now()}`;
+    const now = new Date().toISOString();
+    addPending({
+      id: tempId,
+      pending: true,
+      title: titlePreview ?? "New sale",
+      sale_ref: null,
+      status: "pending",
+      sale_type: null,
+      sale_role: "revenue",
+      revenue_date: payDate ? new Date(payDate).toISOString() : now,
+      payment_channel: channel || null,
+      paid_to: paidTo || null,
+      payment_processing_status: null,
+      final_charged_price_idr: amountIdr,
+      icon_name: ctx!.event.icon_name,
+      icon_color: ctx!.event.icon_color,
+      created_at: null,
+      group_sale_id: null,
+      item_sale_id: null,
+      tacit_pct: null,
+      club_pct: null,
+      coaches_fee_idr: null,
+      court_rental_idr: null,
+      created_by: null,
+      updated_by: null,
+      updated_at: null,
+      payment_date: payDate || null,
+      discount_reasons: discount.trim() ? [discount.trim()] : null,
+      discount_explanation: null,
+      payment_verified_at: verified ? now : null,
+      events: [{
+        id: ctx!.event.id,
+        title: ctx!.event.title,
+        icon_name: ctx!.event.icon_name,
+        icon_color: ctx!.event.icon_color,
+      }],
+      areas: [],
+    });
+    close();
+    reset();
+    router.push("/admin-panel/sales");
+    callOrQueue("createSale", payload, () => createSale(payload)).then((res) => {
+      submittingRef.current = false;
+      removePending(tempId);
+      if (res.queued) info("Offline — sale queued, will sync when reconnected");
+      else if (res.error) toastError(res.error);
       else router.refresh();
     });
   }
@@ -571,7 +629,7 @@ export default function SaleNew({
           >
             <span
               className={`absolute left-[3px] top-[3px] w-[18px] h-[18px] rounded-full
-                bg-white shadow-sm transition-transform duration-200
+                bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]
                 ${verified ? "translate-x-[16px]" : ""}`}
             />
           </button>
@@ -677,6 +735,15 @@ export default function SaleNew({
         animate={{ opacity: 1, x: 0 }}
         exit={{ opacity: 0, x: dir * -40 }}
         transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || (e.target as HTMLElement).tagName !== "INPUT") return;
+          e.preventDefault();
+          if (step === "review") submit();
+          else if (canNext[step]) {
+            setDir(1);
+            setStepIdx((i) => Math.min(i + 1, steps.length - 1));
+          }
+        }}
       >
         <h4 className="font-heading text-brand-navy text-base mb-4">{STEP_TITLE[step]}</h4>
         {stepBody[step]}
@@ -704,25 +771,25 @@ export default function SaleNew({
         </button>
       )}
       {step === "review" ? (
-        <button
+        <AsyncButton
           onClick={submit}
+          status={pending ? "loading" : "idle"}
           disabled={pending}
           className="flex-1 py-3.5 rounded-full bg-brand-burgundy font-heading text-sm
             tracking-wide uppercase text-brand-off-white active:scale-[0.98]
             transition-transform disabled:opacity-50"
         >
-          {pending
-            ? (editing ? "Saving…" : "Creating…")
-            : editing
-              ? "Save changes"
-              : verified
-                ? "Confirm sale"
-                : "Create draft sale"}
-        </button>
+          {editing
+            ? "Save changes"
+            : verified
+              ? "Confirm sale"
+              : "Create draft sale"}
+        </AsyncButton>
       ) : (
         <button
           onClick={() => { setDir(1); setStepIdx((i) => Math.min(i + 1, steps.length - 1)); }}
           disabled={!canNext[step]}
+          title={!canNext[step] ? "Complete this step to continue" : undefined}
           className="flex-1 py-3.5 rounded-full bg-brand-burgundy font-heading text-sm
             tracking-wide uppercase text-brand-off-white active:scale-[0.98]
             transition-transform disabled:opacity-40"
@@ -746,7 +813,7 @@ export default function SaleNew({
       <button
         onClick={close}
         aria-label="Close"
-        className="w-8 h-8 rounded-full bg-brand-navy/5 text-brand-navy
+        className="w-11 h-11 rounded-full bg-brand-navy/5 text-brand-navy
           flex items-center justify-center active:scale-95 transition-all"
       >
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none"

@@ -1,12 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import AiChat, { type AiMode } from "./ai-chat";
+import SessionWatermark from "./session-watermark";
+import PullToRefresh from "./pull-to-refresh";
+import SwipeBack from "./swipe-back";
+import SwipeTabs from "./swipe-tabs";
+import OfflineBanner from "./offline-banner";
+import OfflineQueueDrainer from "@/components/ui/offline-queue-drainer";
+import PendingChanges from "@/components/ui/pending-changes";
+import { PendingSalesProvider } from "@/components/ui/pending-sales";
+import { ExpandNavProvider } from "@/components/ui/expand-nav";
 
 type Role = "staff" | "supervisor" | "admin";
 
@@ -161,6 +171,7 @@ export function Icon({ name, className = "" }: { name: string; className?: strin
 interface DashboardShellProps {
   firstName: string;
   lastName?: string;
+  email?: string;
   roles: string[];
   children: React.ReactNode;
 }
@@ -168,13 +179,27 @@ interface DashboardShellProps {
 export default function DashboardShell({
   firstName,
   lastName = "",
+  email = "",
   roles,
   children,
 }: DashboardShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [tabHidden, setTabHidden] = useState(false);
+  const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressFiredRef = useRef(false);
   const [collapsed, setCollapsed] = useState(false);
   const [closedGroups, setClosedGroups] = useState<Set<string>>(new Set());
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [coachStep, setCoachStep] = useState(-1);
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem("coach-seen-v1")) setCoachStep(0);
+    } catch (e) {}
+  }, []);
+  const coachDone = () => {
+    try { localStorage.setItem("coach-seen-v1", "1"); } catch (e) {}
+    setCoachStep(-1);
+  };
   const [navTip, setNavTip] = useState<{ label: string; shortcut?: string; x: number; y: number } | null>(null);
   const [mounted, setMounted] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
@@ -205,6 +230,19 @@ export default function DashboardShell({
       document.body.style.overflow = prev;
     };
   }, [sidebarOpen]);
+
+  // Hide the mobile tab bar when scrolling down, reveal on scroll up
+  useEffect(() => {
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y > 64 && y - lastY > 6) setTabHidden(true);
+      else if (lastY - y > 6 || y <= 64) setTabHidden(false);
+      lastY = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const pathname = usePathname();
   const router = useRouter();
@@ -317,7 +355,15 @@ export default function DashboardShell({
   }
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen bg-brand-off-white flex">
+      <SessionWatermark email={email} />
+      <PullToRefresh />
+      <SwipeBack />
+      <SwipeTabs hrefs={mobileHrefs} />
+      <OfflineBanner />
+      <OfflineQueueDrainer />
+      <PendingChanges />
       {/* Sidebar */}
       <aside
         className={`fixed lg:sticky top-0 left-0 z-50 w-72 max-w-[85vw] h-dvh lg:h-screen bg-brand-burgundy flex flex-col shrink-0
@@ -534,48 +580,86 @@ export default function DashboardShell({
         />
       )}
 
-      {/* Main content */}
-      <div className="flex-1 flex flex-col min-w-0">
+      {/* Main content — pushed aside when the drawer opens (mobile) */}
+      <div
+        className={`flex-1 flex flex-col min-w-0 transition-transform duration-300
+          ${sidebarOpen ? "translate-x-72 lg:translate-x-0" : "translate-x-0"}`}
+      >
         <main
           className="flex-1 p-6 pb-24 lg:p-8 overflow-x-auto transition-[padding] duration-300"
           style={{ paddingRight: aiOpen && isLg && aiMode === "sidebar" ? aiWidth : undefined }}
         >
-          {children}
+          <PendingSalesProvider>
+            <ExpandNavProvider>{children}</ExpandNavProvider>
+          </PendingSalesProvider>
         </main>
       </div>
 
-      {/* Mobile bottom tab bar — portal'd so ancestor transforms can't break fixed positioning */}
+      {/* Mobile bottom tab bar — portal'd so ancestor transforms can't break fixed positioning.
+           Springs out when the drawer opens, springs back when it closes. */}
       {mounted &&
         createPortal(
-          <nav
-            className={`lg:hidden fixed bottom-0 inset-x-0 z-40 bg-brand-burgundy/95
-              backdrop-blur border-t border-white/10
-              transform transition-transform duration-300
-              ${sidebarOpen ? "translate-y-full" : "translate-y-0"}`}
+          <AnimatePresence>
+            {!sidebarOpen && (
+          <motion.nav
+            initial={false}
+            animate={{ y: tabHidden ? "120%" : "0%" }}
+            exit={{ y: "120%" }}
+            transition={{ type: "spring", stiffness: 400, damping: 32 }}
+            className="lg:hidden fixed bottom-0 inset-x-0 z-40"
           >
-        <div className="flex items-stretch pb-[env(safe-area-inset-bottom)]">
+        <div className="mx-3 mb-[calc(env(safe-area-inset-bottom)+0.75rem)]
+          flex items-stretch rounded-full bg-brand-burgundy/95 backdrop-blur-xl
+          border border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.25)] px-1">
           {mobileNav.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className={`flex-1 flex flex-col items-center gap-1 py-2.5
-                font-body text-[10px] transition-colors
-                ${isActive(item.href) ? "text-brand-yellow" : "text-white/60"}`}
-            >
-              <Icon name={item.icon} className="w-5 h-5" />
-              {item.label}
-            </Link>
+                className={`flex-1 flex flex-col items-center gap-0.5 py-2.5
+                  font-body text-[10px] transition-colors
+                  ${isActive(item.href) ? "text-brand-yellow" : "text-white/60"}`}
+              >
+                <motion.span
+                  key={String(isActive(item.href))}
+                  initial={isActive(item.href) ? { scale: 0.5, y: 3 } : false}
+                  animate={{ scale: 1, y: 0 }}
+                  transition={{ type: "spring", stiffness: 400, damping: 20 }}
+                  className="flex"
+                >
+                  <Icon name={item.icon} className="w-5 h-5" />
+                </motion.span>
+                {item.label}
+              </Link>
           ))}
           <button
-            onClick={() => setSidebarOpen(true)}
-            className="flex-1 flex flex-col items-center gap-1 py-2.5
+            onClick={() => {
+              if (longPressFiredRef.current) { longPressFiredRef.current = false; return; }
+              setSidebarOpen(true);
+            }}
+            onTouchStart={() => {
+              longPressFiredRef.current = false;
+              longPressRef.current = setTimeout(() => {
+                longPressFiredRef.current = true;
+                navigator.vibrate?.(10);
+                setShortcutsOpen(true);
+              }, 500);
+            }}
+            onTouchEnd={() => {
+              if (longPressRef.current) clearTimeout(longPressRef.current);
+            }}
+            onTouchMove={() => {
+              if (longPressRef.current) clearTimeout(longPressRef.current);
+            }}
+            className="flex-1 flex flex-col items-center gap-0.5 py-2.5
               font-body text-[10px] text-white/60 transition-colors"
           >
             <Icon name="grid" className="w-5 h-5" />
             More
           </button>
         </div>
-          </nav>,
+          </motion.nav>
+            )}
+          </AnimatePresence>,
           document.body
         )}
 
@@ -599,13 +683,22 @@ export default function DashboardShell({
         )}
 
       {/* Keyboard shortcuts cheat sheet */}
+      <AnimatePresence>
       {shortcutsOpen && (
-        <div
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.15 }}
           className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm
             flex items-center justify-center p-6"
           onClick={() => setShortcutsOpen(false)}
         >
-          <div
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ duration: 0.15, ease: [0.32, 0.72, 0, 1] }}
             className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6"
             onClick={(e) => e.stopPropagation()}
           >
@@ -682,9 +775,87 @@ export default function DashboardShell({
             <p className="font-body text-xs text-brand-navy/40 mt-5 text-center">
               On Windows/Linux use <kbd className="px-1 rounded bg-brand-off-white border border-brand-navy/10 text-[10px]">Ctrl</kbd> instead of <kbd className="px-1 rounded bg-brand-off-white border border-brand-navy/10 text-[10px]">⌘</kbd>
             </p>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
+
+      {/* First-run coach marks — max 3, dismissable, one-time */}
+      <AnimatePresence>
+      {coachStep >= 0 && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.15 }}
+          className="fixed inset-0 z-[70] bg-black/50 backdrop-blur-[2px]
+            flex items-end justify-center pb-32 px-6"
+          onClick={coachDone}
+        >
+          <motion.div
+            key={coachStep}
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {[
+              {
+                t: "Swipe rows",
+                b: "Swipe left on a row to reveal quick actions like Delete.",
+              },
+              {
+                t: "Long-press for more",
+                b: "Long-press (or right-click) a row for its full action menu — Open, Copy, Select, Delete.",
+              },
+              {
+                t: "Gestures",
+                b: "Pull down to refresh, swipe from the left edge to go back, and swipe sideways to switch tabs.",
+              },
+            ][coachStep] && (
+              <>
+                <h3 className="font-heading text-brand-navy text-sm tracking-wide uppercase">
+                  {[
+                    "Swipe rows",
+                    "Long-press for more",
+                    "Gestures",
+                  ][coachStep]}
+                </h3>
+                <p className="font-body text-sm text-brand-navy/80 mt-2 leading-relaxed">
+                  {[
+                    "Swipe left on a row to reveal quick actions like Delete.",
+                    "Long-press (or right-click) a row for its full action menu — Open, Copy, Select, Delete.",
+                    "Pull down to refresh, swipe from the left edge to go back, and swipe sideways to switch tabs.",
+                  ][coachStep]}
+                </p>
+                <div className="flex items-center justify-between mt-5">
+                  <span className="font-body text-xs text-brand-grey">
+                    {coachStep + 1} of 3
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={coachDone}
+                      className="px-4 py-2 rounded-full font-body text-sm text-brand-grey"
+                    >
+                      Skip
+                    </button>
+                    <button
+                      onClick={() => coachStep < 2 ? setCoachStep(coachStep + 1) : coachDone()}
+                      className="px-5 py-2 rounded-full bg-brand-burgundy text-brand-off-white
+                        font-body font-semibold text-sm active:scale-[0.97] transition-transform"
+                    >
+                      {coachStep < 2 ? "Next" : "Got it"}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </motion.div>
+        </motion.div>
+      )}
+      </AnimatePresence>
 
       {/* AI assistant — FAB + resizable drawer/sheet, portalled inside the component */}
       <AiChat
@@ -701,5 +872,6 @@ export default function DashboardShell({
         }}
       />
     </div>
+    </MotionConfig>
   );
 }

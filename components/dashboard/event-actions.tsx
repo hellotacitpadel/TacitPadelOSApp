@@ -9,6 +9,11 @@ import { PersonPicker } from "@/components/dashboard/event-new";
 import { DateField, TimeField } from "@/components/dashboard/date-time-picker";
 import { SelectField, MultiSelectField } from "@/components/dashboard/select-field";
 import { productMeta } from "@/lib/finance";
+import { useToast } from "@/components/ui/toast";
+import { callOrQueue } from "@/components/ui/offline-queue";
+import AsyncButton, { type AsyncStatus } from "@/components/ui/async-button";
+import SlideToConfirm from "@/components/ui/slide-to-confirm";
+import HoldToFill from "@/components/ui/hold-to-fill";
 
 const STATUSES = [
   "inbox", "pending", "confirmed", "rearrange", "payment_processing", "cancelled",
@@ -59,6 +64,8 @@ export default function EventActions({
   initialOrgIds: string[];
 }) {
   const router = useRouter();
+  const { info, error: toastError } = useToast();
+  const deleteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [mode, setMode] = useState<"menu" | "edit" | "delete">("menu");
   const [impact, setImpact] = useState<{
@@ -68,6 +75,7 @@ export default function EventActions({
     invoices: { id: string; title: string }[];
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<AsyncStatus>("idle");
   const [pending, startTransition] = useTransition();
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -103,33 +111,76 @@ export default function EventActions({
   }
 
   function save() {
+    setSaveStatus("loading");
+    const payload = {
+      id: eventId,
+      status: fStatus,
+      date: fDate,
+      startTime: fStart,
+      endTime: fEnd,
+      courtId: fCourt || null,
+      capacity: fCapacity,
+      coachIds: fCoaches.map((c) => c.id),
+      studentIds: fStudents.map((s) => s.id),
+      areaIds: fAreaIds,
+      orgIds: fOrgIds,
+      cancellationNotes: fStatus === "cancelled" ? fNotes || null : undefined,
+    };
     startTransition(async () => {
-      const r = await updateEvent(eventId, {
-        status: fStatus,
-        date: fDate,
-        startTime: fStart,
-        endTime: fEnd,
-        courtId: fCourt || null,
-        capacity: fCapacity,
-        coachIds: fCoaches.map((c) => c.id),
-        studentIds: fStudents.map((s) => s.id),
-        areaIds: fAreaIds,
-        orgIds: fOrgIds,
-        cancellationNotes: fStatus === "cancelled" ? fNotes || null : undefined,
-      });
-      if (r.error) { setError(r.error); return; }
-      close();
-      router.refresh();
+      const r = await callOrQueue("updateEvent", payload,
+        () => updateEvent(eventId, {
+          status: fStatus,
+          date: fDate,
+          startTime: fStart,
+          endTime: fEnd,
+          courtId: fCourt || null,
+          capacity: fCapacity,
+          coachIds: fCoaches.map((c) => c.id),
+          studentIds: fStudents.map((s) => s.id),
+          areaIds: fAreaIds,
+          orgIds: fOrgIds,
+          cancellationNotes: fStatus === "cancelled" ? fNotes || null : undefined,
+        }));
+      if (r.queued) {
+        info("Offline — update queued, will sync when reconnected");
+        close();
+        return;
+      }
+      if (r.error) {
+        setError(r.error);
+        setSaveStatus("error");
+        setTimeout(() => setSaveStatus("idle"), 600);
+        return;
+      }
+      setSaveStatus("success");
+      setTimeout(() => { close(); router.refresh(); }, 450);
     });
   }
 
   function remove() {
-    startTransition(async () => {
-      const r = await deleteEvent(eventId);
-      if (r.error) { setError(r.error); return; }
-      router.push("/admin-panel/events");
-      router.refresh();
+    close();
+    info(`Deleting ${title}…`, {
+      label: "Undo",
+      onClick: () => {
+        if (deleteTimer.current) clearTimeout(deleteTimer.current);
+      },
     });
+    deleteTimer.current = setTimeout(() => {
+      startTransition(async () => {
+        const r = await callOrQueue("deleteEvent", eventId, () => deleteEvent(eventId));
+        if (r.queued) {
+          info("Offline — delete queued, will sync when reconnected");
+          router.push("/admin-panel/events");
+          return;
+        }
+        if (r.error) {
+          toastError(r.error);
+          return;
+        }
+        router.push("/admin-panel/events");
+        router.refresh();
+      });
+    }, 4800);
   }
 
   const inputCls =
@@ -138,7 +189,15 @@ export default function EventActions({
   const labelCls = "font-body text-[11px] font-semibold text-brand-grey uppercase tracking-wide";
 
   const editForm = (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div
+      className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") {
+          e.preventDefault();
+          save();
+        }
+      }}
+    >
       <div className="sm:col-span-2">
         <p className={labelCls}>Status</p>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -279,7 +338,7 @@ export default function EventActions({
       <button
         onClick={() => setMenuOpen((v) => !v)}
         aria-label="Event actions"
-        className="w-9 h-9 rounded-full bg-brand-navy/[0.06] text-brand-navy
+        className="w-11 h-11 rounded-full bg-brand-navy/[0.06] text-brand-navy
           flex items-center justify-center active:scale-95 transition-all"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
@@ -337,7 +396,7 @@ export default function EventActions({
                   {mode === "edit" ? "Edit event" : "Delete event"}
                 </h3>
                 <button onClick={close} aria-label="Close"
-                  className="w-8 h-8 rounded-full bg-brand-navy/5 text-brand-navy flex items-center justify-center">
+                  className="w-11 h-11 rounded-full bg-brand-navy/5 text-brand-navy flex items-center justify-center">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
                     <path d="M18 6L6 18M6 6l12 12" />
                   </svg>
@@ -346,15 +405,24 @@ export default function EventActions({
               <div className="px-6">{mode === "edit" ? editForm : deleteConfirm}</div>
               <div className="px-6 pt-5">
                 {error && <p className="mb-3 font-body text-xs text-red-600">{error}</p>}
-                <button
-                  onClick={mode === "edit" ? save : remove}
-                  disabled={pending || (mode === "delete" && !impact)}
-                  className={`w-full py-3.5 rounded-2xl font-body font-semibold text-white
-                    disabled:opacity-50 active:scale-[0.99] transition
-                    ${mode === "edit" ? "bg-brand-burgundy" : "bg-red-600"}`}
-                >
-                  {pending ? "…" : mode === "edit" ? "Save changes" : "Delete event"}
-                </button>
+                {mode === "edit" ? (
+                  <AsyncButton
+                    onClick={save}
+                    status={saveStatus}
+                    disabled={pending}
+                    className="w-full py-3.5 rounded-2xl font-body font-semibold text-white
+                      disabled:opacity-50 active:scale-[0.99] transition bg-brand-burgundy"
+                  >
+                    Save changes
+                  </AsyncButton>
+                ) : (
+                  <HoldToFill
+                    label="Hold to delete"
+                    onConfirm={remove}
+                    disabled={pending || !impact}
+                    pending={pending}
+                  />
+                )}
               </div>
             </motion.div>
             {/* desktop modal */}
@@ -372,7 +440,7 @@ export default function EventActions({
                     {mode === "edit" ? "Edit event" : "Delete event"}
                   </h3>
                   <button onClick={close} aria-label="Close"
-                    className="w-8 h-8 rounded-full bg-brand-navy/5 text-brand-navy flex items-center justify-center">
+                    className="w-11 h-11 rounded-full bg-brand-navy/5 text-brand-navy flex items-center justify-center">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
                       <path d="M18 6L6 18M6 6l12 12" />
                     </svg>
@@ -380,15 +448,26 @@ export default function EventActions({
                 </div>
                 {mode === "edit" ? editForm : deleteConfirm}
                 {error && <p className="mt-3 font-body text-xs text-red-600">{error}</p>}
-                <button
-                  onClick={mode === "edit" ? save : remove}
-                  disabled={pending || (mode === "delete" && !impact)}
-                  className={`mt-5 w-full py-3.5 rounded-2xl font-body font-semibold text-white
-                    disabled:opacity-50 active:scale-[0.99] transition
-                    ${mode === "edit" ? "bg-brand-burgundy" : "bg-red-600"}`}
-                >
-                  {pending ? "…" : mode === "edit" ? "Save changes" : "Delete event"}
-                </button>
+                {mode === "edit" ? (
+                  <AsyncButton
+                    onClick={save}
+                    status={saveStatus}
+                    disabled={pending}
+                    className="mt-5 w-full py-3.5 rounded-2xl font-body font-semibold text-white
+                      disabled:opacity-50 active:scale-[0.99] transition bg-brand-burgundy"
+                  >
+                    Save changes
+                  </AsyncButton>
+                ) : (
+                  <div className="mt-5">
+                    <SlideToConfirm
+                      label="Slide to delete"
+                      onConfirm={remove}
+                      disabled={pending || !impact}
+                      pending={pending}
+                    />
+                  </div>
+                )}
               </motion.div>
             </div>
           </>
