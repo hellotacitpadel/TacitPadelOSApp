@@ -1,10 +1,13 @@
 "use client";
 
+import Segmented from "@/components/ui/segmented";
+
 import { useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import AnimatedStats, { type Stat } from "@/components/dashboard/animated-stats";
 import { ModuleSearchProvider } from "@/components/dashboard/module-search";
+import PeriodScoper from "@/components/dashboard/period-scoper";
 
 export interface Breakdown {
   label: string;
@@ -108,13 +111,6 @@ export default function LedgerSections({
     router.push(`${pathname}?${p.toString()}`);
   }
 
-  // Dashboard period scoper — reslices every stat/chart on this tab
-  function onPeriod(v: string) {
-    const p = new URLSearchParams(searchParams);
-    if (v === "all") p.delete("period");
-    else p.set("period", v);
-    router.push(`${pathname}?${p.toString()}`);
-  }
 
   const breakdownCard = (
     title: string,
@@ -265,22 +261,12 @@ export default function LedgerSections({
     <div className="space-y-5">
       {/* Tabs + table controls on one row */}
       <div className="flex items-center gap-3">
-        <div className="flex p-1 bg-brand-grey/[0.08] rounded-xl w-full sm:w-[21rem] mx-auto sm:mx-0 shrink-0">
-          {(["records", "analytics", "updates"] as const).map((s) => (
-            <button
-              key={s}
-              onClick={() => setSection(s)}
-              className={`flex-1 py-1.5 rounded-[10px] font-body text-[13px]
-                transition-all active:scale-[0.98]
-                ${section === s
-                  ? "bg-white text-brand-navy shadow-sm font-medium"
-                  : "text-brand-grey hover:text-brand-navy"
-                }`}
-            >
-              {s === "updates" ? "Audit Log" : s[0].toUpperCase() + s.slice(1)}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          options={[{ v: "records", l: "Records" }, { v: "analytics", l: "Analytics" }, { v: "updates", l: "Audit Log" }] as const}
+          value={section}
+          onChange={setSection}
+          className="w-full sm:w-[21rem] mx-auto sm:mx-0 shrink-0"
+        />
         {controls && section === "records" && (
           <div className="hidden sm:flex items-center gap-2 ml-auto">
             {controls}
@@ -288,7 +274,7 @@ export default function LedgerSections({
         )}
       </div>
 
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="popLayout">
         {section === "analytics" ? (
           <motion.div
             key="analytics"
@@ -300,27 +286,7 @@ export default function LedgerSections({
           >
             {/* Dashboard period scoper */}
             <div className="flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex p-1 bg-brand-grey/[0.08] rounded-xl overflow-x-auto">
-                {[
-                  { v: "all", l: "All time" },
-                  { v: "today", l: "Today" },
-                  { v: "week", l: "This week" },
-                  { v: "month", l: "This month" },
-                ].map((o) => (
-                  <button
-                    key={o.v}
-                    onClick={() => onPeriod(o.v)}
-                    className={`px-3 py-1.5 rounded-[10px] font-body text-[12px] whitespace-nowrap
-                      transition-all active:scale-[0.98]
-                      ${period === o.v
-                        ? "bg-white text-brand-navy shadow-sm font-medium"
-                        : "text-brand-grey hover:text-brand-navy"
-                      }`}
-                  >
-                    {o.l}
-                  </button>
-                ))}
-              </div>
+              <PeriodScoper period={period} />
               <p className="font-body text-[11px] text-brand-grey/60">
                 Tap a card or row to drill in
               </p>

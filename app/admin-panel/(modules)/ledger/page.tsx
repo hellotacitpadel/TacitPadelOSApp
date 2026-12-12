@@ -7,7 +7,9 @@ import LedgerDirectory, {
   LedgerTablePrefsProvider,
   type DirectoryEntry,
 } from "@/components/dashboard/ledger-directory";
-import EventActivityList, { LEDGER_FIELD_LABELS } from "@/components/dashboard/event-activity";
+import { LEDGER_FIELD_LABELS } from "@/components/dashboard/event-activity";
+import LazyAuditLog from "@/components/dashboard/lazy-audit-log";
+import { getLedgerAudit } from "@/app/admin-panel/(modules)/ledger/actions";
 
 const TZ = "Asia/Jakarta";
 
@@ -195,24 +197,17 @@ export default async function LedgerPage(
         .filter((p) => p.count > 0),
     }));
 
-  // Global audit feed — latest ledger changes across the directory
-  const [{ data: auditAll }, { data: peopleNames }] = await Promise.all([
-    supabase.from("ledger_audit").select("id, ledger_id, actor, action, changes, created_at")
-      .order("created_at", { ascending: false }).limit(100),
-    supabase.from("people").select("auth_user_id, first_name, last_name")
-      .not("auth_user_id", "is", null),
-  ]);
+  // Audit feed is fetched lazily by the Audit Log tab (see LazyAuditLog).
+  // userNameByUid still needed for created_by/updated_by names on rows.
+  const { data: peopleNames } = await supabase
+    .from("people").select("auth_user_id, first_name, last_name")
+    .not("auth_user_id", "is", null);
   const userNameByUid = new Map<string, string>();
   for (const p of (peopleNames ?? []) as any[]) {
     const n = [p.first_name, p.last_name].filter(Boolean).join(" ").trim();
     if (p.auth_user_id && n) userNameByUid.set(p.auth_user_id, n);
   }
-  const updates = (auditAll ?? []).map((a) => ({
-    ...a,
-    link: itemById.has(a.ledger_id)
-      ? { href: `/admin-panel/ledger/${a.ledger_id}`, title: itemById.get(a.ledger_id)! }
-      : null,
-  }));
+
 
   // ---- Filters ----
   let rows = all;
@@ -308,13 +303,7 @@ export default async function LedgerPage(
         monthSeries={monthSeries}
         period={period}
         total={scoped.length}
-        updates={
-          updates.length > 0 ? (
-            <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-hidden">
-              <EventActivityList items={updates} actorName={userNameByUid} fieldLabels={LEDGER_FIELD_LABELS} />
-            </div>
-          ) : undefined
-        }
+        updates={<LazyAuditLog load={getLedgerAudit} fieldLabels={LEDGER_FIELD_LABELS} />}
       >
         {/* Mobile: compact controls row (desktop lives in the tabs toolbar) */}
         <div className="sm:hidden flex items-center justify-end">

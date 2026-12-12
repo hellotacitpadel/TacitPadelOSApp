@@ -62,6 +62,7 @@ export default function PullToRefresh() {
   return (
     <motion.div
       aria-hidden
+      initial={false}
       animate={{ opacity: visible ? 1 : 0 }}
       transition={{ duration: reduce ? 0 : 0.15 }}
       className="lg:hidden fixed top-3 inset-x-0 z-30 flex justify-center pointer-events-none"

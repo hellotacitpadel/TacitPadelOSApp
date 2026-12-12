@@ -35,15 +35,20 @@ export default async function UsersPage(
   const [
     { data: authData },
     { data: roleRows },
+    { data: mfaRows },
     { data: people },
     { data: profiles },
     { data: whitelist },
   ] = await Promise.all([
     service.auth.admin.listUsers({ perPage: 1000 }),
     supabase.from("user_roles").select("user_id, role"),
+    supabase.rpc("mfa_user_status"),
     supabase.from("people").select("id, first_name, last_name, auth_user_id").not("auth_user_id", "is", null),
     supabase.from("employee_profiles").select("person_id, people(id, first_name, last_name, auth_user_id)"),
-    supabase.from("allowed_emails").select("email, role, note, created_at").order("email"),
+    supabase
+      .from("allowed_emails")
+      .select("email, role, note, created_at, expires_at, consumed_at, revoked_at, token_hash")
+      .order("email"),
   ]);
 
   const rolesByUser = new Map<string, string[]>();
@@ -54,15 +59,31 @@ export default async function UsersPage(
     (people ?? []).map((p) => [p.auth_user_id, p])
   );
 
+  const mfaByUser = new Map(
+    (mfaRows ?? []).map((r: { user_id: string; last_verified_at: string | null }) => [
+      r.user_id,
+      r.last_verified_at,
+    ])
+  );
+
   const users: AccountUser[] = (authData?.users ?? [])
     .map((u) => {
       const person = personByAuth.get(u.id);
+      // "Last sign-in" = last completed login: for MFA users the password
+      // step alone doesn't grant access, so take the verified challenge time.
+      const mfaVerified = mfaByUser.get(u.id);
+      const lastSignIn = [u.last_sign_in_at, mfaVerified]
+        .filter((v): v is string => Boolean(v))
+        .sort()
+        .at(-1) ?? null;
+      const mfaEnabled = mfaByUser.has(u.id);
       return {
         id: u.id,
         email: u.email ?? "",
-        last_sign_in_at: u.last_sign_in_at ?? null,
+        last_sign_in_at: lastSignIn,
         created_at: u.created_at,
         roles: rolesByUser.get(u.id) ?? ["customer"],
+        mfa_enabled: mfaEnabled,
         person_id: person?.id ?? null,
         person_name: person
           ? [person.first_name, person.last_name].filter(Boolean).join(" ")

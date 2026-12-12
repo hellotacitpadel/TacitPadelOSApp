@@ -16,6 +16,7 @@ import RowContextMenu from "@/components/ui/row-context-menu";
 import SelectCheck from "@/components/ui/select-check";
 import Highlight from "@/components/ui/highlight";
 import SelectionBar from "@/components/ui/selection-bar";
+import Segmented from "@/components/ui/segmented";
 import { useExpandNav } from "@/components/ui/expand-nav";
 import { useToast } from "@/components/ui/toast";
 import { useModuleSearch } from "@/components/dashboard/module-search";
@@ -1231,27 +1232,15 @@ export function TableViewMenu() {
 /** Notion-style layout switcher — Table / Calendar. */
 export function LayoutSwitcher() {
   const { layout, setLayout } = useTablePrefs();
-  const opts = [
-    ["table", "Table"],
-    ["calendar", "Calendar"],
-  ] as const;
   return (
-    <div className="flex rounded-full bg-brand-navy/5 border border-brand-navy/10 p-0.5">
-      {opts.map(([k, label]) => (
-        <button
-          key={k}
-          type="button"
-          onClick={() => setLayout(k)}
-          className={`min-h-[32px] px-3.5 rounded-full font-body text-[12px] font-medium
-            transition-all active:scale-95
-            ${layout === k
-              ? "bg-white text-brand-navy shadow-sm"
-              : "text-brand-grey hover:text-brand-navy"}`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      options={[{ v: "table", l: "Table" }, { v: "calendar", l: "Calendar" }] as const}
+      value={layout}
+      onChange={setLayout}
+      equal={false}
+      compact
+      round
+    />
   );
 }
 

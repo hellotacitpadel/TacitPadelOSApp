@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import SignInSheet from "@/components/auth/sign-in-sheet";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function AdminPanelPage() {
@@ -43,28 +44,12 @@ export default async function AdminPanelPage() {
               Open Dashboard
             </Link>
           ) : (
-            <>
-              <Link
-                href="/admin-panel/login"
-                className="w-full sm:w-auto px-6 sm:px-8 py-3.5 sm:py-4 bg-brand-yellow text-brand-burgundy
-                  rounded-2xl sm:rounded-full font-body font-semibold
-                  text-[15px] sm:text-base text-center
-                  hover:opacity-90 active:scale-[0.97] transition-all"
-              >
-                Sign In
-              </Link>
-              <Link
-                href="/admin-panel/signup"
-                className="w-full sm:w-auto px-6 sm:px-8 py-2.5 sm:py-4 sm:bg-brand-off-white/[0.08]
-                  sm:border sm:border-brand-off-white/15
-                  text-brand-off-white/70 sm:text-brand-off-white rounded-2xl sm:rounded-full
-                  font-body font-medium sm:font-semibold
-                  text-[15px] sm:text-base text-center
-                  hover:bg-white/10 active:opacity-70 sm:active:scale-[0.97] transition-all"
-              >
-                Sign Up
-              </Link>
-            </>
+            <SignInSheet
+              className="w-full sm:w-auto px-6 sm:px-8 py-3.5 sm:py-4 bg-brand-yellow text-brand-burgundy
+                rounded-2xl sm:rounded-full font-body font-semibold
+                text-[15px] sm:text-base text-center
+                hover:opacity-90 active:scale-[0.97] transition-all"
+            />
           )}
         </div>
         <p className="font-body text-brand-off-white/30 text-[11px] sm:text-xs mt-5 text-center

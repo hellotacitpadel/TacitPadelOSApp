@@ -1,5 +1,8 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
+import { motion } from "framer-motion";
 
 interface AuthShellProps {
   title: string;
@@ -54,17 +57,23 @@ export default function AuthShell({ title, subtitle, children }: AuthShellProps)
         </div>
       </div>
 
-      {/* Form panel — rounded sheet on mobile */}
-      <div
+      {/* Form panel — bottom sheet on mobile */}
+      <motion.div
+        initial={{ y: 48 }}
+        animate={{ y: 0 }}
+        transition={{ type: "spring", stiffness: 300, damping: 30 }}
         className="flex-1 lg:w-1/2 bg-brand-off-white
           rounded-t-[28px] lg:rounded-none -mt-5 lg:mt-0
-          flex items-start lg:items-center justify-center
-          px-6 py-10 lg:p-8"
+          flex flex-col items-center
+          px-6 pt-3 pb-10 lg:p-8"
       >
-        <div className="w-full max-w-sm">
+        {/* Grab handle — mobile only */}
+        <div className="w-10 h-1 rounded-full bg-brand-grey/25 mb-7 lg:hidden" />
+
+        <div className="w-full max-w-sm flex-1 flex flex-col justify-start lg:justify-center">
           {children}
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 }

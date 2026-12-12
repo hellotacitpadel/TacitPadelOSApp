@@ -152,15 +152,30 @@ export default function EventActivityList({
               </p>
               {a.action === "update" && (
                 <div className="mt-1 space-y-0.5">
-                  {Object.entries(diffs).map(([col, d]) => (
-                    <p key={col} className="font-body text-xs text-brand-navy/70">
-                      <span className="font-medium">{fieldLabels[col] ?? col.replace(/_/g, " ")}</span>
-                      {" · "}
-                      <span className="line-through opacity-60">{auditValue(col, d.old)}</span>
-                      {" → "}
-                      <span>{auditValue(col, d.new)}</span>
-                    </p>
-                  ))}
+                  {Object.entries(diffs).map(([col, d]) => {
+                    // auth_user_id is an internal link flag — render the
+                    // semantic change, not the raw UUID
+                    if (col === "auth_user_id") {
+                      return (
+                        <p key={col} className="font-body text-xs text-brand-navy/70">
+                          <span className="font-medium">Account</span>
+                          {" · "}
+                          <span className="line-through opacity-60">{d.old ? "Linked" : "Not linked"}</span>
+                          {" → "}
+                          <span>{d.new ? "Linked" : "Not linked"}</span>
+                        </p>
+                      );
+                    }
+                    return (
+                      <p key={col} className="font-body text-xs text-brand-navy/70">
+                        <span className="font-medium">{fieldLabels[col] ?? col.replace(/_/g, " ")}</span>
+                        {" · "}
+                        <span className="line-through opacity-60">{auditValue(col, d.old)}</span>
+                        {" → "}
+                        <span>{auditValue(col, d.new)}</span>
+                      </p>
+                    );
+                  })}
                 </div>
               )}
               <p className="mt-1 font-body text-[11px] text-brand-navy/45">{when}</p>

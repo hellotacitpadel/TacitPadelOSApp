@@ -6,7 +6,8 @@ import TasksSections from "@/components/dashboard/tasks-sections";
 import TasksDirectory, {
   type DirectoryTask,
 } from "@/components/dashboard/tasks-directory";
-import EventActivityList from "@/components/dashboard/event-activity";
+import LazyAuditLog from "@/components/dashboard/lazy-audit-log";
+import { getTaskAudit } from "@/app/admin-panel/(modules)/tasks/actions";
 
 const CLOSED = ["done", "cancelled", "failed"];
 const OPEN_STATUSES = ["in_progress", "inbox", "awaiting", "paused", "not_started", "review", "parked"];
@@ -60,36 +61,7 @@ export default async function TasksPage(
     .limit(2000);
   const all = (data ?? []) as TaskRow[];
 
-  // Global audit feed — latest task changes across the directory
-  const { data: auditAll } = await supabase
-    .from("task_audit")
-    .select("id, task_id, actor, action, changes, created_at")
-    .order("created_at", { ascending: false })
-    .limit(100);
-
-  const auditTaskIds = [...new Set((auditAll ?? []).map((a) => a.task_id))];
-  const auditActorIds = [...new Set((auditAll ?? []).map((a) => a.actor).filter(Boolean))] as string[];
-  const [{ data: auditTasks }, { data: actorPeople }] = await Promise.all([
-    auditTaskIds.length
-      ? supabase.from("tasks").select("id, title").in("id", auditTaskIds)
-      : Promise.resolve({ data: [] }),
-    auditActorIds.length
-      ? supabase.from("people").select("auth_user_id, first_name, last_name").in("auth_user_id", auditActorIds)
-      : Promise.resolve({ data: [] }),
-  ]);
-  const taskTitleById = new Map((auditTasks ?? []).map((t) => [t.id as string, t.title as string]));
-  const actorNameByUid = new Map(
-    (actorPeople ?? []).map((p) => [
-      p.auth_user_id as string,
-      full(p as PersonName) ?? "Unknown",
-    ])
-  );
-  const updates = (auditAll ?? []).map((a) => ({
-    ...a,
-    link: taskTitleById.has(a.task_id)
-      ? { href: `/admin-panel/tasks/${a.task_id}`, title: taskTitleById.get(a.task_id)! }
-      : null,
-  }));
+  // Audit feed is fetched lazily by the Audit Log tab (see LazyAuditLog).
 
   const now = new Date();
   const todayStart = new Date(now);todayStart.setHours(0, 0, 0, 0);
@@ -190,13 +162,7 @@ export default async function TasksPage(
         groupBreakdown={by("db_group")}
         total={all.length}
         controls={<TasksFilters count={all.length} />}
-        updates={
-          updates.length > 0 ? (
-            <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-hidden">
-              <EventActivityList items={updates} actorName={actorNameByUid} />
-            </div>
-          ) : undefined
-        }
+        updates={<LazyAuditLog load={getTaskAudit} />}
       >
         {/* Mobile: compact controls row (desktop lives in the tabs row) */}
         <div className="sm:hidden flex justify-end">

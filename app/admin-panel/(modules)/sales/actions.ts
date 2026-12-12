@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/dashboard";
 import { formatScheduledDate } from "@/lib/finance";
+import type { AuditFeed } from "@/components/dashboard/lazy-audit-log";
 
 export interface SaleEventHit {
   id: string;
@@ -696,4 +697,40 @@ export async function deleteSale(saleId: string) {
   if (res.error) return { error: res.error };
   revalidatePath("/admin-panel/sales");
   return { ok: true };
+}
+
+export async function getSaleAudit(): Promise<AuditFeed> {
+  const { supabase } = await requireRole("staff");
+  const { data: auditAll } = await supabase
+    .from("sale_audit")
+    .select("id, sale_id, actor, action, changes, created_at")
+    .order("created_at", { ascending: false })
+    .limit(100);
+  const rows = auditAll ?? [];
+  const saleIds = [...new Set(rows.map((a) => a.sale_id))];
+  const actorIds = [...new Set(rows.map((a) => a.actor).filter(Boolean))] as string[];
+  const [{ data: sales }, { data: actorPeople }] = await Promise.all([
+    saleIds.length
+      ? supabase.from("sales").select("id, title").in("id", saleIds)
+      : Promise.resolve({ data: [] as { id: string; title: string | null }[] }),
+    actorIds.length
+      ? supabase.from("people").select("auth_user_id, first_name, last_name").in("auth_user_id", actorIds)
+      : Promise.resolve({ data: [] as { auth_user_id: string | null; first_name: string | null; last_name: string | null }[] }),
+  ]);
+  const titleById = new Map((sales ?? []).map((s) => [s.id, s.title]));
+  const actors: Record<string, string> = {};
+  for (const p of actorPeople ?? []) {
+    const n = [p.first_name, p.last_name].filter(Boolean).join(" ").trim();
+    if (p.auth_user_id && n) actors[p.auth_user_id] = n;
+  }
+  return {
+    items: rows.map((a) => ({
+      ...a,
+      changes: a.changes as Record<string, unknown> | null,
+      link: titleById.has(a.sale_id)
+        ? { href: `/admin-panel/sales/${a.sale_id}`, title: titleById.get(a.sale_id)! }
+        : null,
+    })),
+    actors,
+  };
 }

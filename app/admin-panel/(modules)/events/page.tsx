@@ -3,7 +3,8 @@ import { requireRole } from "@/lib/dashboard";
 import ModulePage from "@/components/dashboard/module-page";
 import EventsFilters from "@/components/dashboard/events-filters";
 import EventsSections from "@/components/dashboard/events-sections";
-import EventActivityList from "@/components/dashboard/event-activity";
+import LazyAuditLog from "@/components/dashboard/lazy-audit-log";
+import { getEventAudit } from "@/app/admin-panel/(modules)/events/actions";
 import EventsDirectory, {
   TablePrefsProvider,
   TableViewMenu,
@@ -91,8 +92,7 @@ export default async function EventsPage(
   // parent map, and ~750 rows is small enough to filter in memory.
   const [{ data: events }, { data: studentLinks }, { data: clubs }, { data: courts },
     { data: coachLinks }, { data: orgLinks }, { data: areaLinks }, { data: clubLinks },
-    { data: saleLinks }, { data: peopleNames },
-    { data: auditAll }] = await Promise.all([
+    { data: saleLinks }, { data: peopleNames }] = await Promise.all([
     supabase
       .from("events")
       .select(
@@ -108,8 +108,6 @@ export default async function EventsPage(
     supabase.from("sales_events").select("event_id, sales(id, title, status)"),
     supabase.from("people").select("auth_user_id, first_name, last_name")
       .not("auth_user_id", "is", null),
-    supabase.from("event_audit").select("id, event_id, actor, action, changes, created_at")
-      .order("created_at", { ascending: false }).limit(100),
   ]);
   const all = events ?? [];
 
@@ -150,12 +148,7 @@ export default async function EventsPage(
     const n = nameOf(p);
     if (p.auth_user_id && n) userNameByUid.set(p.auth_user_id, n);
   }
-  const updates = (auditAll ?? []).map((a) => ({
-    ...a,
-    link: titleById.has(a.event_id)
-      ? { href: `/admin-panel/events/${a.event_id}`, title: titleById.get(a.event_id)! }
-      : null,
-  }));
+  // Audit feed is fetched lazily by the Audit Log tab (see LazyAuditLog).
   const orgNames = new Map<string, string[]>();
   for (const l of (orgLinks ?? []) as any[]) {
     const n = l.organisations?.name as string | undefined;
@@ -399,13 +392,7 @@ export default async function EventsPage(
         monthSeries={monthSeries}
         period={period}
         total={scoped.length}
-        updates={
-          updates.length > 0 ? (
-            <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-hidden">
-              <EventActivityList items={updates} actorName={userNameByUid} />
-            </div>
-          ) : undefined
-        }
+        updates={<LazyAuditLog load={getEventAudit} />}
       >
         {/* Mobile: compact controls row — layout lives under ⋯ (desktop lives in the table toolbar) */}
         <div className="sm:hidden flex items-center justify-end gap-2">

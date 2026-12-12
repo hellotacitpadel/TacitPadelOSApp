@@ -1,5 +1,7 @@
 "use client";
 
+import Segmented from "@/components/ui/segmented";
+
 import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -93,24 +95,14 @@ export default function EmployeesSections({
 
   return (
     <div className="space-y-5">
-      <div className="flex p-1 bg-brand-grey/[0.08] rounded-xl w-full sm:w-64 mx-auto sm:mx-0">
-        {(["records", "analytics"] as const).map((s) => (
-          <button
-            key={s}
-            onClick={() => setSection(s)}
-            className={`flex-1 py-1.5 rounded-[10px] font-body text-[13px] capitalize
-              transition-all active:scale-[0.98]
-              ${section === s
-                ? "bg-white text-brand-navy shadow-sm font-medium"
-                : "text-brand-grey hover:text-brand-navy"
-              }`}
-          >
-            {s}
-          </button>
-        ))}
-      </div>
+      <Segmented
+          options={[{ v: "records", l: "Records" }, { v: "analytics", l: "Analytics" }] as const}
+          value={section}
+          onChange={setSection}
+          className="w-full sm:w-64 mx-auto sm:mx-0"
+        />
 
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="popLayout">
         {section === "analytics" ? (
           <motion.div
             key="analytics"

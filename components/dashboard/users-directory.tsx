@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { setUserRoles } from "@/app/admin-panel/(modules)/users/actions";
+import { setUserRoles, resetUserMfa } from "@/app/admin-panel/(modules)/users/actions";
 
 export interface AccountUser {
   id: string;
@@ -12,6 +12,7 @@ export interface AccountUser {
   last_sign_in_at: string | null;
   created_at: string;
   roles: string[];
+  mfa_enabled?: boolean;
   person_id: string | null;
   person_name: string | null;
 }
@@ -36,6 +37,10 @@ const primaryRole = (roles: string[]) =>
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", {
   day: "numeric", month: "short", year: "numeric",
+});
+const dateTimeFmt = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric", month: "short", year: "numeric",
+  hour: "numeric", minute: "2-digit",
 });
 
 function initials(name: string) {
@@ -95,6 +100,15 @@ export default function UsersDirectory({ users, selfId }: { users: AccountUser[]
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
+                  {u.mfa_enabled && (
+                    <span
+                      title="Two-factor authentication enabled"
+                      className="font-body text-[10px] px-2 py-1 rounded-full
+                        bg-brand-green/10 text-brand-green font-semibold tracking-wide"
+                    >
+                      2FA
+                    </span>
+                  )}
                   <span className={`font-body text-[11px] px-2.5 py-1 rounded-full capitalize ${rolePills[primary] ?? rolePills.customer}`}>
                     {primary}
                   </span>
@@ -124,6 +138,8 @@ export default function UsersDirectory({ users, selfId }: { users: AccountUser[]
 function UserSheet({ user, self, onClose }: { user: AccountUser; self: boolean; onClose: () => void }) {
   const [selected, setSelected] = useState<string[]>(user.roles);
   const [error, setError] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [mfaCleared, setMfaCleared] = useState(false);
   const [pending, startTransition] = useTransition();
   const [isDesktop] = useState(
     () => typeof window !== "undefined" && window.matchMedia("(min-width: 640px)").matches
@@ -150,6 +166,16 @@ function UserSheet({ user, self, onClose }: { user: AccountUser; self: boolean; 
       const res = await setUserRoles(user.id, selected);
       if (res?.error) setError(res.error);
       else onClose();
+    });
+  }
+
+  function resetMfa() {
+    if (!confirmReset) { setConfirmReset(true); return; }
+    setError(null);
+    startTransition(async () => {
+      const res = await resetUserMfa(user.id);
+      if (res?.error) setError(res.error);
+      else setMfaCleared(true);
     });
   }
 
@@ -229,12 +255,28 @@ function UserSheet({ user, self, onClose }: { user: AccountUser; self: boolean; 
         <div className="px-2 mt-4 space-y-1">
           {user.last_sign_in_at && (
             <p className="font-body text-xs text-brand-grey">
-              Last sign-in · {dateFmt.format(new Date(user.last_sign_in_at))}
+              Last sign-in · {dateTimeFmt.format(new Date(user.last_sign_in_at))}
             </p>
           )}
           <p className="font-body text-xs text-brand-grey">
-            Member since · {dateFmt.format(new Date(user.created_at))}
+            Member since · {dateTimeFmt.format(new Date(user.created_at))}
           </p>
+          <div className="flex items-center justify-between">
+            <p className="font-body text-xs text-brand-grey">
+              Two-factor · {user.mfa_enabled && !mfaCleared ? "Enabled" : "Not set up"}
+            </p>
+            {user.mfa_enabled && !mfaCleared && (
+              <button
+                onClick={resetMfa}
+                disabled={pending}
+                className={`font-body text-xs transition-colors
+                  ${confirmReset ? "text-brand-burgundy font-semibold" : "text-brand-grey hover:text-brand-burgundy"}
+                  disabled:opacity-50`}
+              >
+                {pending ? "Resetting…" : confirmReset ? "Tap again to confirm" : "Reset"}
+              </button>
+            )}
+          </div>
         </div>
 
         {user.person_id && (

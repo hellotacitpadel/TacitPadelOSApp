@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
@@ -49,7 +49,6 @@ const navGroups: Record<Role, NavGroup[]> = {
       items: [{ label: "Sales", icon: "sales", href: "/admin-panel/sales" }],
     },
     {
-      title: "Admin",
       items: [{ label: "Settings", icon: "gear", href: "/admin-panel/settings" }],
     },
   ],
@@ -79,7 +78,6 @@ const navGroups: Record<Role, NavGroup[]> = {
       items: [{ label: "Employees", icon: "badge", href: "/admin-panel/employees" }],
     },
     {
-      title: "Admin",
       items: [{ label: "Settings", icon: "gear", href: "/admin-panel/settings" }],
     },
   ],
@@ -189,6 +187,9 @@ export default function DashboardShell({
   const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressFiredRef = useRef(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [sbWidth, setSbWidth] = useState(256);
+  const [sbResizing, setSbResizing] = useState(false);
+  const sbDrag = useRef({ x: 0, w: 0 });
   const [closedGroups, setClosedGroups] = useState<Set<string>>(new Set());
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [coachStep, setCoachStep] = useState(-1);
@@ -256,7 +257,7 @@ export default function DashboardShell({
     : "staff") as Role;
 
   const groups = navGroups[primaryRole];
-  const nav = groups.flatMap((g) => g.items);
+  const nav = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const mobileHrefs = [
     "/admin-panel/dashboard",
     "/admin-panel/events",
@@ -266,6 +267,20 @@ export default function DashboardShell({
   const mobileNav = mobileHrefs
     .map((href) => nav.find((item) => item.href === href))
     .filter((item): item is NavItem => !!item);
+
+  // Warm sibling module routes so switching feels instant — dev compiles the
+  // route + runs its queries ahead of the click; prod no-ops on cached links.
+  useEffect(() => {
+    const hrefs = nav.map((i) => i.href);
+    let cancelled = false;
+    const warm = (i: number) => {
+      if (cancelled || i >= hrefs.length) return;
+      router.prefetch(hrefs[i]);
+      window.requestIdleCallback?.(() => warm(i + 1)) ?? setTimeout(() => warm(i + 1), 250);
+    };
+    const start = setTimeout(() => warm(0), 1200);
+    return () => { cancelled = true; clearTimeout(start); };
+  }, [nav, router]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -318,9 +333,14 @@ export default function DashboardShell({
         return;
       }
 
-      // Cmd/Ctrl + 1-9 jumps to a nav item
-      if (/^[1-9]$/.test(e.key)) {
-        const item = nav[Number(e.key) - 1];
+      // Cmd/Ctrl + digit jumps to a nav item:
+      // ⌘1-9 → items 1-9 · ⌘0 → 10th · ⌘⇧1-9 → items 11-19
+      // (e.code not e.key — Shift turns digits into symbols on most layouts)
+      const dm = e.code.match(/^Digit([0-9])$/);
+      if (dm) {
+        const n = Number(dm[1]);
+        const idx = n === 0 ? 9 : e.shiftKey ? 9 + n : n - 1;
+        const item = nav[idx];
         if (item) {
           e.preventDefault();
           router.push(item.href);
@@ -330,6 +350,47 @@ export default function DashboardShell({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [nav, pathname, router]);
+
+  // Restore persisted sidebar width (desktop)
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem("sidebar-width"));
+      if (saved >= 180 && saved <= 360) setSbWidth(saved);
+    } catch { /* ignore */ }
+  }, []);
+
+  // Sidebar edge-drag resize — same pattern as the AI drawer
+  function startSbResize(e: React.PointerEvent) {
+    e.preventDefault();
+    sbDrag.current = { x: e.clientX, w: collapsed ? 80 : sbWidth };
+    setSbResizing(true);
+    let latest = sbDrag.current.w;
+    const onMove = (ev: PointerEvent) => {
+      latest = sbDrag.current.w + (ev.clientX - sbDrag.current.x);
+      if (latest < 120) {
+        setCollapsed(true);
+      } else {
+        setCollapsed(false);
+        setSbWidth(Math.min(360, Math.max(180, latest)));
+      }
+    };
+    const onUp = () => {
+      setSbResizing(false);
+      if (latest >= 120) {
+        try {
+          localStorage.setItem("sidebar-width", String(Math.min(360, Math.max(180, latest))));
+        } catch { /* ignore */ }
+      }
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }
+
+  // Sheet entrance style: bottom-sheet on mobile, centered popover on sm+
+  // (evaluated lazily — overlays only mount on interaction, post-hydration)
+  const smUp = typeof window !== "undefined" && window.matchMedia("(min-width: 640px)").matches;
 
   const fullName = [firstName, lastName].filter(Boolean).join(" ");
   const initials = [firstName[0], lastName[0]]
@@ -367,10 +428,11 @@ export default function DashboardShell({
       <PendingChanges />
       {/* Sidebar */}
       <aside
+        style={{ ["--sbw" as string]: `${collapsed ? 80 : sbWidth}px` } as React.CSSProperties}
         className={`fixed lg:sticky top-0 left-0 z-50 w-72 max-w-[85vw] h-dvh lg:h-screen bg-brand-burgundy flex flex-col shrink-0
-          transform transition-all duration-300 lg:translate-x-0
-          ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}
-          ${collapsed ? "lg:w-20" : "lg:w-64"}`}
+          transform transition-all duration-300 lg:translate-x-0 lg:w-[var(--sbw)]
+          ${sbResizing && !collapsed ? "lg:transition-none" : ""}
+          ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
         {/* Logo + collapse toggle */}
         <div
@@ -389,10 +451,20 @@ export default function DashboardShell({
           </Link>
           <button
             onClick={() => setCollapsed((c) => !c)}
+            onMouseEnter={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              const aside = e.currentTarget.closest("aside");
+              setNavTip({
+                label: collapsed ? "Expand sidebar" : "Collapse sidebar",
+                shortcut: "⌘\\",
+                x: (aside?.getBoundingClientRect().right ?? r.right) + 6,
+                y: r.top + r.height / 2,
+              });
+            }}
+            onMouseLeave={() => setNavTip(null)}
             className="hidden lg:flex items-center justify-center w-8 h-8 rounded-lg
               text-white/50 hover:text-white hover:bg-white/10 transition-colors shrink-0"
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            title={collapsed ? "Expand sidebar (⌘\\)" : "Collapse sidebar (⌘\\)"}
           >
             <svg
               width="18"
@@ -423,7 +495,7 @@ export default function DashboardShell({
           {groups.map((group, gi) => {
             const closed = !!group.title && closedGroups.has(group.title);
             return (
-            <div key={group.title ?? "main"} className={gi > 0 ? "mt-4" : ""}>
+            <div key={group.title ?? `untitled-${gi}`} className={gi > 0 ? "mt-4" : ""}>
               {group.title && (
                 <>
                   <button
@@ -462,13 +534,21 @@ export default function DashboardShell({
                     href={item.href}
                     onClick={() => { setSidebarOpen(false); setNavTip(null); }}
                     onMouseEnter={(e) => {
+                      router.prefetch(item.href);
                       // tooltips are desktop-sidebar only — on touch they linger after taps
                       if (!window.matchMedia("(min-width: 1024px)").matches) return;
                       const r = e.currentTarget.getBoundingClientRect();
                       const aside = e.currentTarget.closest("aside");
                       setNavTip({
                         label: item.label,
-                        shortcut: shortcutIdx > 0 && shortcutIdx <= 9 ? `⌘${shortcutIdx}` : undefined,
+                        shortcut:
+                          shortcutIdx > 0 && shortcutIdx <= 9
+                            ? `⌘${shortcutIdx}`
+                            : shortcutIdx === 10
+                              ? "⌘0"
+                              : shortcutIdx > 10 && shortcutIdx <= 19
+                                ? `⌘⇧${shortcutIdx - 9}`
+                                : undefined,
                         x: (aside?.getBoundingClientRect().right ?? r.right) + 6,
                         y: r.top + r.height / 2,
                       });
@@ -538,38 +618,55 @@ export default function DashboardShell({
             {/* Shortcuts */}
             <button
               onClick={() => setShortcutsOpen(true)}
+              onMouseEnter={(e) => {
+                if (!window.matchMedia("(min-width: 1024px)").matches) return;
+                const r = e.currentTarget.getBoundingClientRect();
+                const aside = e.currentTarget.closest("aside");
+                setNavTip({
+                  label: "Shortcuts",
+                  shortcut: "?",
+                  x: (aside?.getBoundingClientRect().right ?? r.right) + 6,
+                  y: r.top + r.height / 2,
+                });
+              }}
+              onMouseLeave={() => setNavTip(null)}
               aria-label="Keyboard shortcuts"
-              className="group relative shrink-0 w-9 h-9 flex items-center justify-center
+              className="shrink-0 w-9 h-9 flex items-center justify-center
                 rounded-lg text-white/50 hover:text-white hover:bg-white/10
                 transition-colors"
             >
               <Icon name="keyboard" className="w-[18px] h-[18px]" />
-              <span
-                className="hidden group-hover:flex absolute left-full ml-3 z-50
-                  items-center px-3 py-1.5 rounded-lg bg-brand-navy shadow-lg
-                  font-body text-xs text-white whitespace-nowrap pointer-events-none"
-              >
-                Shortcuts (?)
-              </span>
             </button>
             {/* Sign out */}
             <button
               onClick={handleSignOut}
+              onMouseEnter={(e) => {
+                if (!window.matchMedia("(min-width: 1024px)").matches) return;
+                const r = e.currentTarget.getBoundingClientRect();
+                const aside = e.currentTarget.closest("aside");
+                setNavTip({
+                  label: "Sign out",
+                  x: (aside?.getBoundingClientRect().right ?? r.right) + 6,
+                  y: r.top + r.height / 2,
+                });
+              }}
+              onMouseLeave={() => setNavTip(null)}
               aria-label="Sign Out"
-              className="group relative shrink-0 w-9 h-9 flex items-center justify-center
+              className="shrink-0 w-9 h-9 flex items-center justify-center
                 rounded-lg text-white/50 hover:text-white hover:bg-white/10
                 transition-colors"
             >
               <Icon name="logout" className="w-[18px] h-[18px]" />
-              <span
-                className="hidden group-hover:flex absolute left-full ml-3 z-50
-                  items-center px-3 py-1.5 rounded-lg bg-brand-navy shadow-lg
-                  font-body text-xs text-white whitespace-nowrap pointer-events-none"
-              >
-                Sign Out
-              </span>
             </button>
           </div>
+        </div>
+        {/* Desktop resize handle — drag the right edge (AI drawer pattern) */}
+        <div
+          onPointerDown={startSbResize}
+          className="hidden lg:block group/sbdrag absolute top-0 -right-1.5 w-3 h-full
+            cursor-ew-resize z-10"
+        >
+          <div className="w-px h-full mx-auto bg-white/0 group-hover/sbdrag:bg-white/25 transition-colors" />
         </div>
       </aside>
 
@@ -588,7 +685,7 @@ export default function DashboardShell({
       >
         <main
           className="flex-1 p-6 pb-24 lg:p-8 overflow-x-auto transition-[padding] duration-300"
-          style={{ paddingRight: aiOpen && isLg && aiMode === "sidebar" ? aiWidth : undefined }}
+          style={{ paddingRight: aiOpen && isLg && aiMode === "sidebar" ? aiWidth + 24 : undefined }}
         >
           <PendingSalesProvider>
             <ExpandNavProvider>{children}</ExpandNavProvider>
@@ -616,6 +713,8 @@ export default function DashboardShell({
             <Link
               key={item.href}
               href={item.href}
+              onMouseEnter={() => router.prefetch(item.href)}
+              onTouchStart={() => router.prefetch(item.href)}
                 className={`flex-1 flex flex-col items-center gap-0.5 py-2.5
                   font-body text-[10px] transition-colors
                   ${isActive(item.href) ? "text-brand-yellow" : "text-white/60"}`}
@@ -683,7 +782,7 @@ export default function DashboardShell({
           document.body
         )}
 
-      {/* Keyboard shortcuts cheat sheet */}
+      {/* Keyboard shortcuts cheat sheet — iOS grouped-list sheet */}
       <AnimatePresence>
       {shortcutsOpen && (
         <motion.div
@@ -692,90 +791,96 @@ export default function DashboardShell({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
           className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm
-            flex items-center justify-center p-6"
+            flex items-end sm:items-center justify-center sm:p-6"
           onClick={() => setShortcutsOpen(false)}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
-            transition={{ duration: 0.15, ease: [0.32, 0.72, 0, 1] }}
-            className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6"
+            initial={smUp ? { opacity: 0, scale: 0.96, y: 8 } : { y: "100%" }}
+            animate={smUp ? { opacity: 1, scale: 1, y: 0 } : { y: 0 }}
+            exit={smUp ? { opacity: 0, scale: 0.96, y: 8 } : { y: "100%" }}
+            transition={smUp
+              ? { duration: 0.15, ease: [0.32, 0.72, 0, 1] }
+              : { type: "spring", damping: 30, stiffness: 300 }}
+            className="bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl w-full sm:max-w-sm
+              max-h-[85dvh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="font-heading text-brand-navy text-sm tracking-wide uppercase">
+            {/* iOS grab handle — mobile only */}
+            <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0">
+              <div className="w-10 h-1 rounded-full bg-brand-navy/15" />
+            </div>
+            <div className="flex items-center justify-between px-5 pt-2 sm:pt-5 pb-4 shrink-0">
+              <h2 className="font-body font-semibold text-brand-navy text-[15px]">
                 Keyboard Shortcuts
               </h2>
               <button
                 onClick={() => setShortcutsOpen(false)}
                 aria-label="Close"
-                className="w-8 h-8 flex items-center justify-center rounded-lg
-                  text-brand-navy/40 hover:text-brand-navy hover:bg-brand-navy/5
+                className="w-7 h-7 flex items-center justify-center rounded-full
+                  bg-brand-navy/[0.06] text-brand-navy/50 hover:text-brand-navy
                   transition-colors"
               >
-                <Icon name="close" className="w-4 h-4" />
+                <Icon name="close" className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="space-y-3">
+            <div className="overflow-y-auto overscroll-contain px-5 space-y-5
+              pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
               {[
-                { keys: ["?"], label: "Show shortcuts" },
-                { keys: ["⌘", "J"], label: "Toggle AI assistant" },
-                { keys: ["⌘", "⇧", ";"], label: "New AI chat" },
-                { keys: ["⌘", "\\"], label: "Toggle sidebar" },
-                { keys: ["⌘", "→"], label: "Next module" },
-                { keys: ["⌘", "←"], label: "Previous module" },
-                { keys: ["Esc"], label: "Close menus & dialogs" },
-              ].map((s) => (
-                <div key={s.label} className="flex items-center justify-between">
-                  <span className="font-body text-sm text-brand-navy/80">
-                    {s.label}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    {s.keys.map((k) => (
-                      <kbd
-                        key={k}
-                        className="min-w-[26px] px-1.5 py-1 rounded-md bg-brand-off-white
-                          border border-brand-navy/10 border-b-2 text-center
-                          font-body text-xs text-brand-navy"
-                      >
-                        {k}
-                      </kbd>
+                {
+                  title: "General",
+                  rows: [
+                    { keys: ["?"], label: "Show shortcuts" },
+                    { keys: ["⌘", "J"], label: "Toggle AI assistant" },
+                    { keys: ["⌘", "⇧", ";"], label: "New AI chat" },
+                    { keys: ["⌘", "\\"], label: "Toggle sidebar" },
+                    { keys: ["⌘", "→"], label: "Next module" },
+                    { keys: ["⌘", "←"], label: "Previous module" },
+                    { keys: ["Esc"], label: "Close menus & dialogs" },
+                  ],
+                },
+                {
+                  title: "Jump to",
+                  rows: nav.slice(0, 19).map((item, i) => ({
+                    label: item.label,
+                    keys: i < 9 ? ["⌘", String(i + 1)]
+                      : i === 9 ? ["⌘", "0"]
+                      : ["⌘", "⇧", String(i - 9)],
+                  })),
+                },
+              ].map((section) => (
+                <section key={section.title}>
+                  <p className="px-1 pb-1.5 font-body text-[11px] font-semibold
+                    uppercase tracking-[0.12em] text-brand-grey">
+                    {section.title}
+                  </p>
+                  <div className="rounded-2xl bg-brand-navy/[0.035] px-4
+                    divide-y divide-brand-navy/[0.06]">
+                    {section.rows.map((s) => (
+                      <div key={s.label} className="flex items-center justify-between py-2.5">
+                        <span className="font-body text-sm text-brand-navy/80">
+                          {s.label}
+                        </span>
+                        <span className="flex items-center gap-1">
+                          {s.keys.map((k) => (
+                            <kbd
+                              key={k}
+                              className="min-w-[24px] px-1.5 py-1 rounded-md bg-white
+                                border border-black/[0.07] shadow-[0_1px_1.5px_rgba(0,0,0,0.10)]
+                                text-center font-body text-[11px] font-medium text-brand-navy/80"
+                            >
+                              {k}
+                            </kbd>
+                          ))}
+                        </span>
+                      </div>
                     ))}
-                  </span>
-                </div>
+                  </div>
+                </section>
               ))}
+              <p className="font-body text-xs text-brand-navy/40 text-center">
+                On Windows/Linux use Ctrl instead of ⌘
+              </p>
             </div>
-
-            {/* Per-module jump shortcuts — mirrors the nav tooltips */}
-            <p className="px-0 pt-4 pb-1.5 font-body text-xs font-semibold text-brand-grey uppercase tracking-wide">
-              Jump to
-            </p>
-            <div className="space-y-3">
-              {nav.slice(0, 9).map((item, i) => (
-                <div key={item.href} className="flex items-center justify-between">
-                  <span className="font-body text-sm text-brand-navy/80">
-                    {item.label}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    {["⌘", String(i + 1)].map((k) => (
-                      <kbd
-                        key={k}
-                        className="min-w-[26px] px-1.5 py-1 rounded-md bg-brand-off-white
-                          border border-brand-navy/10 border-b-2 text-center
-                          font-body text-xs text-brand-navy"
-                      >
-                        {k}
-                      </kbd>
-                    ))}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            <p className="font-body text-xs text-brand-navy/40 mt-5 text-center">
-              On Windows/Linux use <kbd className="px-1 rounded bg-brand-off-white border border-brand-navy/10 text-[10px]">Ctrl</kbd> instead of <kbd className="px-1 rounded bg-brand-off-white border border-brand-navy/10 text-[10px]">⌘</kbd>
-            </p>
           </motion.div>
         </motion.div>
       )}

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/dashboard";
 import { buildEventTitle, formatScheduledDate, productMeta, timeSlotFor } from "@/lib/finance";
 import { cascadeSales } from "@/app/admin-panel/(modules)/sales/actions";
+import type { AuditFeed } from "@/components/dashboard/lazy-audit-log";
 
 export interface EventPersonHit {
   id: string;
@@ -641,4 +642,40 @@ export async function deleteEvent(eventId: string) {
   revalidatePath("/admin-panel/events");
   revalidatePath("/admin-panel/sales");
   return { ok: true };
+}
+
+export async function getEventAudit(): Promise<AuditFeed> {
+  const { supabase } = await requireRole("staff");
+  const { data: auditAll } = await supabase
+    .from("event_audit")
+    .select("id, event_id, actor, action, changes, created_at")
+    .order("created_at", { ascending: false })
+    .limit(100);
+  const rows = auditAll ?? [];
+  const eventIds = [...new Set(rows.map((a) => a.event_id))];
+  const actorIds = [...new Set(rows.map((a) => a.actor).filter(Boolean))] as string[];
+  const [{ data: evs }, { data: actorPeople }] = await Promise.all([
+    eventIds.length
+      ? supabase.from("events").select("id, title").in("id", eventIds)
+      : Promise.resolve({ data: [] as { id: string; title: string | null }[] }),
+    actorIds.length
+      ? supabase.from("people").select("auth_user_id, first_name, last_name").in("auth_user_id", actorIds)
+      : Promise.resolve({ data: [] as { auth_user_id: string | null; first_name: string | null; last_name: string | null }[] }),
+  ]);
+  const titleById = new Map((evs ?? []).map((e) => [e.id, e.title]));
+  const actors: Record<string, string> = {};
+  for (const p of actorPeople ?? []) {
+    const n = [p.first_name, p.last_name].filter(Boolean).join(" ").trim();
+    if (p.auth_user_id && n) actors[p.auth_user_id] = n;
+  }
+  return {
+    items: rows.map((a) => ({
+      ...a,
+      changes: a.changes as Record<string, unknown> | null,
+      link: titleById.has(a.event_id)
+        ? { href: `/admin-panel/events/${a.event_id}`, title: titleById.get(a.event_id)! }
+        : null,
+    })),
+    actors,
+  };
 }

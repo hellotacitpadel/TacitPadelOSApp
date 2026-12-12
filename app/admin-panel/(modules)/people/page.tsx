@@ -6,7 +6,8 @@ import PeopleSections from "@/components/dashboard/people-sections";
 import PeopleDirectory, {
   TablePrefsProvider,
 } from "@/components/dashboard/people-directory";
-import EventActivityList from "@/components/dashboard/event-activity";
+import LazyAuditLog from "@/components/dashboard/lazy-audit-log";
+import { getPersonAudit } from "@/app/admin-panel/(modules)/people/actions";
 
 const ALL_STATUSES = [
   "inbox",
@@ -260,35 +261,7 @@ export default async function PeoplePage(
   const topEvents = topOf(eventMap);
   const topSales = topOf(saleMap);
 
-  // Global audit feed — latest person changes across the directory
-  const { data: auditAll } = await supabase
-    .from("person_audit")
-    .select("id, person_id, actor, action, changes, created_at")
-    .order("created_at", { ascending: false })
-    .limit(100);
-
-  const auditPersonIds = [...new Set((auditAll ?? []).map((a) => a.person_id))];
-  const auditActorIds = [...new Set((auditAll ?? []).map((a) => a.actor).filter(Boolean))] as string[];
-  const [{ data: auditPeople }, { data: actorPeople }] = await Promise.all([
-    auditPersonIds.length
-      ? supabase.from("people").select("id, first_name, last_name").in("id", auditPersonIds)
-      : Promise.resolve({ data: [] }),
-    auditActorIds.length
-      ? supabase.from("people").select("auth_user_id, first_name, last_name").in("auth_user_id", auditActorIds)
-      : Promise.resolve({ data: [] }),
-  ]);
-  const nameOf = (p: { first_name: string | null; last_name: string | null }) =>
-    [p.first_name, p.last_name].filter(Boolean).join(" ") || "Unknown";
-  const personNameById = new Map((auditPeople ?? []).map((p) => [p.id as string, nameOf(p)]));
-  const actorNameByUid = new Map(
-    (actorPeople ?? []).map((p) => [p.auth_user_id as string, nameOf(p)])
-  );
-  const updates = (auditAll ?? []).map((a) => ({
-    ...a,
-    link: personNameById.has(a.person_id)
-      ? { href: `/admin-panel/people/${a.person_id}`, title: personNameById.get(a.person_id)! }
-      : null,
-  }));
+  // Audit feed is fetched lazily by the Audit Log tab (see LazyAuditLog).
 
   const pageHref = (p: number, includeQ = true) => {
     const params = new URLSearchParams();
@@ -345,13 +318,7 @@ export default async function PeoplePage(
         period={period}
         total={scoped.length}
         controls={<PeopleFilters count={(allPeople ?? []).length} />}
-        updates={
-          updates.length > 0 ? (
-            <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-hidden">
-              <EventActivityList items={updates} actorName={actorNameByUid} />
-            </div>
-          ) : undefined
-        }
+        updates={<LazyAuditLog load={getPersonAudit} />}
       >
         {/* Mobile: compact controls row (desktop lives in the tabs row) */}
         <div className="sm:hidden flex justify-end">
