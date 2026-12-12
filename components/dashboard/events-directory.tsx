@@ -18,6 +18,7 @@ import Highlight from "@/components/ui/highlight";
 import SelectionBar from "@/components/ui/selection-bar";
 import { useExpandNav } from "@/components/ui/expand-nav";
 import { useToast } from "@/components/ui/toast";
+import { useModuleSearch } from "@/components/dashboard/module-search";
 import { callOrQueue, queuedDeletedIds, QUEUE_CHANGED } from "@/components/ui/offline-queue";
 import { deleteEvent } from "@/app/admin-panel/(modules)/events/actions";
 
@@ -323,6 +324,8 @@ export default function EventsDirectory({
 }) {
   const router = useRouter();
   const expandNav = useExpandNav();
+  const mod = useModuleSearch();
+  const liveQ = (mod ? mod.q : q).trim().toLowerCase();
   const { info, error: toastError } = useToast();
   const deleteTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   // Optimistic delete — hidden rows vanish instantly; Undo restores them.
@@ -434,12 +437,33 @@ export default function EventsDirectory({
     window.addEventListener("pointerup", onUp);
   };
 
+  // Client-side search — every word must match somewhere on the row:
+  // title, court, type/code, people, clubs, areas, linked sales, parent
+  const filtered = useMemo(() => {
+    if (!liveQ) return events;
+    const words = liveQ.split(/\s+/).filter(Boolean);
+    return events.filter((e) =>
+      words.every((w) =>
+        [
+          e.title, e.court_name, e.status, e.event_type, e.product_code,
+          e.student_names.join(" "), e.coaches.join(" "),
+          e.organisations.join(" "), e.areas.join(" "),
+          e.club_acronyms.join(" "), e.parent_title,
+          e.sales.map((s) => s.title).join(" "),
+          e.created_by_name, e.updated_by_name, e.coach_levels.join(" "),
+        ]
+          .filter(Boolean).join(" ").replace(/_/g, " ").toLowerCase()
+          .includes(w)
+      )
+    );
+  }, [events, liveQ]);
+
   // Client-side pagination — the server sends every row; we reveal 50 at a
   // time via a scroll sentinel so the URL never needs ?page=.
   const PAGE = 50;
   const [shown, setShown] = useState(PAGE);
-  useEffect(() => setShown(PAGE), [events]);
-  const hasMore = shown < events.length;
+  useEffect(() => setShown(PAGE), [filtered]);
+  const hasMore = shown < filtered.length;
   // Sentinels live inside each scrollable view (desktop table + mobile list);
   // the observer watches whichever is rendered.
   const sentinelsRef = useRef<HTMLElement[]>([]);
@@ -461,7 +485,7 @@ export default function EventsDirectory({
   // events arrive (sorted upstream), so "upcoming" shows Today first
   const sections = useMemo(() => {
     const map = new Map<string, DirectoryEvent[]>();
-    for (const e of events.slice(0, shown)) {
+    for (const e of filtered.slice(0, shown)) {
       if (hiddenIds.has(e.id)) continue;
       const k = e.scheduled_start ? dayKeyOf(e.scheduled_start) : "unscheduled";
       const arr = map.get(k) ?? [];
@@ -469,7 +493,7 @@ export default function EventsDirectory({
       map.set(k, arr);
     }
     return [...map.entries()];
-  }, [events, shown, hiddenIds]);
+  }, [filtered, shown, hiddenIds]);
 
   const statusPill = (s: string) => (
     <span
@@ -483,10 +507,10 @@ export default function EventsDirectory({
 
   // Notion-style sub-items: children collapse under their parent row.
   // Orphans (parent filtered out of this result set) stay top-level.
-  const eventIds = useMemo(() => new Set(events.map((e) => e.id)), [events]);
+  const eventIds = useMemo(() => new Set(filtered.map((e) => e.id)), [filtered]);
   const childrenOf = useMemo(() => {
     const m = new Map<string, DirectoryEvent[]>();
-    for (const e of events) {
+    for (const e of filtered) {
       if (hiddenIds.has(e.id)) continue;
       if (e.parent_id && eventIds.has(e.parent_id)) {
         m.set(e.parent_id, [...(m.get(e.parent_id) ?? []), e]);
@@ -495,8 +519,8 @@ export default function EventsDirectory({
     for (const arr of m.values())
       arr.sort((a, b) => (a.scheduled_start ?? "9999").localeCompare(b.scheduled_start ?? "9999"));
     return m;
-  }, [events, eventIds, hiddenIds]);
-  const topLevel = events.filter(
+  }, [filtered, eventIds, hiddenIds]);
+  const topLevel = filtered.filter(
     (e) => !hiddenIds.has(e.id) && !(e.parent_id && eventIds.has(e.parent_id))
   );
 
@@ -608,7 +632,7 @@ export default function EventsDirectory({
             <span className="font-body text-[13px] font-medium text-brand-navy
               leading-5 line-clamp-2 min-w-0">
               {depth === 0 && e.parent_id && "↳ "}
-              <Highlight text={clean(e.title)} query={q} />
+              <Highlight text={clean(e.title)} query={liveQ} />
             </span>
           </span>
         </td>
@@ -792,10 +816,15 @@ export default function EventsDirectory({
     );
   };
 
-  if (layout === "calendar") return <EventsCalendar events={events} />;
+  if (layout === "calendar") return <EventsCalendar events={filtered} />;
 
   return (
     <>
+    {liveQ && (
+      <p className="px-1 pb-3 font-body text-[13px] text-brand-grey">
+        {filtered.length} result{filtered.length === 1 ? "" : "s"} for &ldquo;{liveQ}&rdquo;
+      </p>
+    )}
     {/* Notion-style table — desktop default */}
     <div className="hidden sm:block relative">
       <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-auto
@@ -870,10 +899,10 @@ export default function EventsDirectory({
           ))}
         </tbody>
       </table>
-      {events.length === 0 && (
+      {filtered.length === 0 && (
         <p className="px-4 py-10 text-center font-body text-sm text-brand-grey">
-          {q
-            ? <>No events match &ldquo;{q}&rdquo;. <button onClick={() => router.push("/admin-panel/events")} className="text-brand-burgundy underline">Clear search</button></>
+          {liveQ
+            ? <>No events match &ldquo;{liveQ}&rdquo;. <button onClick={() => mod ? mod.setQ("") : router.push("/admin-panel/events")} className="text-brand-burgundy underline">Clear search</button></>
             : "No events."}
         </p>
       )}
@@ -924,7 +953,7 @@ export default function EventsDirectory({
                       {(e.kind === "session" || e.kind === "enrollment") && (
                         <span className="text-brand-grey/50 mr-0">↳</span>
                       )}
-                      <span className="truncate"><Highlight text={clean(e.title)} query={q} /></span>
+                      <span className="truncate"><Highlight text={clean(e.title)} query={liveQ} /></span>
                     </p>
                     <p className="font-body text-brand-grey text-[13px] truncate">
                       {[
@@ -1024,7 +1053,7 @@ export default function EventsDirectory({
       {selecting && (
         <SelectionBar
           count={sel.size}
-          onSelectAll={() => setSelected(new Set(events.slice(0, shown).map((e) => e.id)))}
+          onSelectAll={() => setSelected(new Set(filtered.slice(0, shown).map((e) => e.id)))}
           onClear={() => setSelected(new Set())}
           onDelete={batchDelete}
           onDone={() => setSelected(null)}

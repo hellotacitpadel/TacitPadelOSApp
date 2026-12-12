@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import AnimatedStats, { type Stat } from "@/components/dashboard/animated-stats";
+import { ModuleSearchProvider } from "@/components/dashboard/module-search";
 
 export interface Breakdown {
   label: string;
@@ -368,6 +369,7 @@ export default function SalesSections({
   );
 
   return (
+    <ModuleSearchProvider>
     <div className="space-y-5">
       {/* Tabs + table controls on one row */}
       <div className="flex items-center gap-3">
@@ -402,7 +404,7 @@ export default function SalesSections({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
-            className="space-y-4"
+            className="space-y-5"
           >
             {/* Dashboard period scoper */}
             <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -431,28 +433,46 @@ export default function SalesSections({
                 Tap a card or row to drill in
               </p>
             </div>
-            <AnimatedStats stats={stats} onStatClick={onStat} />
-            {monthChartCard}
-            {breakdownCard("By status", statusBreakdown, (l) => statusBarColors[l] ?? "bg-brand-grey/40", "status")}
-            {incomeBreakdown.length > 0 &&
-              breakdownCard(
-                "Income by type",
-                incomeBreakdown,
-                (l) => typeBarColors[l] ?? "bg-brand-navy/70",
-                "type",
-                idrCompact,
-                incomeTotal,
-              )}
-            {breakdownCard("By type", typeBreakdown, (l) => typeBarColors[l] ?? "bg-brand-navy/70", "type")}
-            <div className="grid gap-4 lg:grid-cols-2">
-              {roleBreakdown.length > 0 && donutCard("By role", roleBreakdown, roleColors, "role")}
-              {channelBreakdown.length > 0 &&
-                breakdownCard("By payment channel", channelBreakdown, (l) => channelBarColors[l] ?? "bg-brand-grey/40", "channel")}
-              {paidToBreakdown.length > 0 &&
-                breakdownCard("By paid to", paidToBreakdown, () => "bg-brand-green", "paidto")}
-              {areaBreakdown.length > 0 &&
-                breakdownCard("By area", areaBreakdown, () => "bg-brand-burgundy/70", "area")}
-            </div>
+
+            {/* Overview */}
+            <section className="space-y-2.5">
+              <h3 className="font-body text-[11px] font-medium uppercase tracking-wide text-brand-grey px-1">
+                Overview
+              </h3>
+              <div className="space-y-4">
+                <AnimatedStats stats={stats} onStatClick={onStat} />
+                {monthChartCard}
+                {incomeBreakdown.length > 0 &&
+                  breakdownCard(
+                    "Income by type",
+                    incomeBreakdown,
+                    (l) => typeBarColors[l] ?? "bg-brand-navy/70",
+                    "type",
+                    idrCompact,
+                    incomeTotal,
+                  )}
+              </div>
+            </section>
+
+            {/* Breakdown */}
+            <section className="space-y-2.5">
+              <h3 className="font-body text-[11px] font-medium uppercase tracking-wide text-brand-grey px-1">
+                Breakdown
+              </h3>
+              <div className="space-y-4">
+                {breakdownCard("By status", statusBreakdown, (l) => statusBarColors[l] ?? "bg-brand-grey/40", "status")}
+                {breakdownCard("By type", typeBreakdown, (l) => typeBarColors[l] ?? "bg-brand-navy/70", "type")}
+                <div className="grid gap-4 lg:grid-cols-2">
+                  {roleBreakdown.length > 0 && donutCard("By role", roleBreakdown, roleColors, "role")}
+                  {channelBreakdown.length > 0 &&
+                    breakdownCard("By payment channel", channelBreakdown, (l) => channelBarColors[l] ?? "bg-brand-grey/40", "channel")}
+                  {paidToBreakdown.length > 0 &&
+                    breakdownCard("By paid to", paidToBreakdown, () => "bg-brand-green", "paidto")}
+                  {areaBreakdown.length > 0 &&
+                    breakdownCard("By area", areaBreakdown, () => "bg-brand-burgundy/70", "area")}
+                </div>
+              </div>
+            </section>
           </motion.div>
         ) : section === "updates" ? (
           <motion.div
@@ -480,5 +500,6 @@ export default function SalesSections({
         )}
       </AnimatePresence>
     </div>
+    </ModuleSearchProvider>
   );
 }

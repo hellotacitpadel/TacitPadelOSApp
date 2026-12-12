@@ -238,14 +238,8 @@ export default async function LedgerPage({
         wibDay(e.transaction_date) >= todayKey &&
         new Date(e.transaction_date) <= weekEnd
     );
-  if (q) {
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    rows = rows.filter((e) =>
-      words.every((w) =>
-        [e.item, e.sale_ref, e.audit_batch].filter(Boolean).join(" ").toLowerCase().includes(w)
-      )
-    );
-  }
+  // Search is client-side (ModuleSearchProvider) — typing must not trigger
+  // a server navigation; ?q= is only a URL-level bookmark.
 
   // ---- Sort ----
   const ts = (e: (typeof all)[number]) =>
@@ -295,7 +289,7 @@ export default async function LedgerPage({
     >
       <LedgerTablePrefsProvider>
       <LedgerSections
-        controls={<LedgerFilters />}
+        controls={<LedgerFilters count={all.length} />}
         stats={[
           { key: "total", label: "Total", value: all.length },
           { key: "incoming", label: "Incoming", value: dirCount("incoming") },
@@ -323,7 +317,7 @@ export default async function LedgerPage({
       >
         {/* Mobile: compact controls row (desktop lives in the tabs toolbar) */}
         <div className="sm:hidden flex items-center justify-end">
-          <LedgerFilters />
+          <LedgerFilters count={all.length} />
         </div>
 
         {(status || filter || direction || rectype || audit || category || fx || month) && (
@@ -366,8 +360,7 @@ export default async function LedgerPage({
         ) : (
           <div className="bg-white rounded-2xl border border-brand-grey/10 p-10 text-center">
             <p className="font-body text-brand-grey text-sm">
-              No entries match
-              {q && <span className="font-medium text-brand-navy"> “{q}”</span>}
+              No entries
               {status && <span> in {status}</span>}
             </p>
           </div>

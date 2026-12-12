@@ -112,6 +112,7 @@ const navGroups: Record<Role, NavGroup[]> = {
       items: [
         { label: "Organisations", icon: "building", href: "/admin-panel/organisations" },
         { label: "Areas", icon: "pin", href: "/admin-panel/areas" },
+        { label: "Clubs", icon: "grid", href: "/admin-panel/clubs" },
       ],
     },
     {

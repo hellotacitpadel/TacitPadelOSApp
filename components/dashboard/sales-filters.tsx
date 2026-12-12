@@ -80,12 +80,13 @@ const FILTER_GROUPS = [
 ];
 
 // Compact toolbar cluster: expanding search icon + sort + filter + view menu
-export default function SalesFilters() {
+export default function SalesFilters({ count = 0 }: { count?: number }) {
 
 
   return (
     <div className="flex items-center gap-2">
-            <ExpandingSearch placeholder="Search sales" storageKey="sales" />
+            <ExpandingSearch placeholder="Search sales" storageKey="sales"
+        scope={count ? `${count.toLocaleString("id-ID")} sales` : undefined} />
       <SalesSort />
       <FilterSheet groups={FILTER_GROUPS} />
       <SalesViewMenu />

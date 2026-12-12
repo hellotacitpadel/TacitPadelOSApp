@@ -1,8 +1,10 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import Highlight from "@/components/ui/highlight";
+import { useModuleSearch } from "@/components/dashboard/module-search";
 
 export interface DirectoryTask {
   id: string;
@@ -68,9 +70,30 @@ export default function TasksDirectory({
   groups: { label: string; tone: "red" | "navy" | "grey"; tasks: DirectoryTask[] }[];
   q?: string;
 }) {
+  const mod = useModuleSearch();
+  const liveQ = (mod ? mod.q : q).trim().toLowerCase();
+
+  // Client-side search — every word must match somewhere on the task
+  const filteredGroups = useMemo(() => {
+    if (!liveQ) return groups;
+    const words = liveQ.split(/\s+/).filter(Boolean);
+    return groups
+      .map((g) => ({
+        ...g,
+        tasks: g.tasks.filter((t) =>
+          words.every((w) =>
+            [t.title, t.status, t.task_type, t.priority, ...t.assignees]
+              .filter(Boolean).join(" ").replace(/_/g, " ").toLowerCase()
+              .includes(w)
+          )
+        ),
+      }))
+      .filter((g) => g.tasks.length > 0);
+  }, [groups, liveQ]);
+
   return (
     <div className="space-y-5">
-      {groups.map((g) => (
+      {filteredGroups.map((g) => (
         <div key={g.label}>
           <p
             className={`px-2 py-1.5 font-body text-xs font-semibold uppercase tracking-wide ${
@@ -110,7 +133,7 @@ export default function TasksDirectory({
                             : "text-brand-navy font-medium"
                         }`}
                       >
-                        <Highlight text={t.title} query={q} />
+                        <Highlight text={t.title} query={liveQ} />
                       </p>
                       <p className="font-body text-[11px] text-brand-grey truncate mt-0.5 capitalize">
                         {[t.status.replace(/_/g, " "), t.task_type?.replace(/_/g, " ")]

@@ -283,14 +283,8 @@ export default async function SalesPage({
         wibDay(s.revenue_date) >= todayKey &&
         new Date(s.revenue_date) <= weekEnd
     );
-  if (q) {
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    rows = rows.filter((s) =>
-      words.every((w) =>
-        [s.title, s.sale_ref].filter(Boolean).join(" ").toLowerCase().includes(w)
-      )
-    );
-  }
+  // Search is client-side (ModuleSearchProvider) — typing must not trigger
+  // a server navigation; ?q= is only a URL-level bookmark.
 
   // ---- Sort ----
   const ts = (s: (typeof all)[number]) =>
@@ -348,7 +342,7 @@ export default async function SalesPage({
     >
       <SalesTablePrefsProvider>
       <SalesSections
-        controls={<SalesFilters />}
+        controls={<SalesFilters count={all.length} />}
         stats={[
           { key: "total", label: "Total", value: all.length },
           { key: "confirmed", label: "Confirmed", value: statusCount("confirmed") },
@@ -378,7 +372,7 @@ export default async function SalesPage({
       >
         {/* Mobile: compact controls row (desktop lives in the tabs toolbar) */}
         <div className="sm:hidden flex items-center justify-end">
-          <SalesFilters />
+          <SalesFilters count={all.length} />
         </div>
 
         {(status || filter || role || type || channel || paidto || processing || area || month) && (
@@ -433,8 +427,7 @@ export default async function SalesPage({
         ) : (
           <div className="bg-white rounded-2xl border border-brand-grey/10 p-10 text-center">
             <p className="font-body text-brand-grey text-sm">
-              No sales match
-              {q && <span className="font-medium text-brand-navy"> “{q}”</span>}
+              No sales
               {status && <span> in {status.replace(/_/g, " ")}</span>}
             </p>
           </div>

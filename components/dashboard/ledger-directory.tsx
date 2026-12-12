@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import Highlight from "@/components/ui/highlight";
 import { useExpandNav } from "@/components/ui/expand-nav";
+import { useModuleSearch } from "@/components/dashboard/module-search";
 import NotionIcon from "./notion-icon";
 
 export interface DirectoryEntry {
@@ -265,6 +266,8 @@ export default function LedgerDirectory({
 }) {
   const router = useRouter();
   const expandNav = useExpandNav();
+  const mod = useModuleSearch();
+  const liveQ = (mod ? mod.q : q).trim().toLowerCase();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const clearHref = useMemo(() => {
@@ -294,11 +297,31 @@ export default function LedgerDirectory({
     window.addEventListener("pointerup", onUp);
   };
 
+  // Client-side search — every word must match somewhere on the row:
+  // item, refs, statuses, categories, person, linked sales/areas, amounts
+  const filtered = useMemo(() => {
+    if (!liveQ) return entries;
+    const words = liveQ.split(/\s+/).filter(Boolean);
+    return entries.filter((e) =>
+      words.every((w) =>
+        [
+          e.item, e.sale_ref, e.audit_batch, e.record_type, e.direction,
+          e.payment_status, e.audit_status, e.budget_categories?.join(" "),
+          e.person_name, e.parent_item,
+          e.sales.map((s) => s.title).join(" "), e.areas.join(" "),
+          e.signed_amount_idr, e.created_by_name, e.updated_by_name,
+        ]
+          .filter((v) => v != null).join(" ").replace(/_/g, " ").toLowerCase()
+          .includes(w)
+      )
+    );
+  }, [entries, liveQ]);
+
   // Client-side pagination — reveal 50 at a time via a scroll sentinel.
   const PAGE = 50;
   const [shown, setShown] = useState(PAGE);
-  useEffect(() => setShown(PAGE), [entries]);
-  const hasMore = shown < entries.length;
+  useEffect(() => setShown(PAGE), [filtered]);
+  const hasMore = shown < filtered.length;
   const sentinelsRef = useRef<HTMLElement[]>([]);
   const addSentinel = (el: HTMLElement | null) => {
     if (el && !sentinelsRef.current.includes(el)) sentinelsRef.current.push(el);
@@ -317,12 +340,12 @@ export default function LedgerDirectory({
   // iOS-style date sections for the mobile list
   const sections = useMemo(() => {
     const map = new Map<string, DirectoryEntry[]>();
-    for (const e of entries.slice(0, shown)) {
+    for (const e of filtered.slice(0, shown)) {
       const k = e.transaction_date ? dayKey.format(new Date(e.transaction_date)) : "undated";
       map.set(k, [...(map.get(k) ?? []), e]);
     }
     return [...map.entries()];
-  }, [entries, shown]);
+  }, [filtered, shown]);
 
   const statusPill = (s: string) => (
     <span
@@ -336,7 +359,7 @@ export default function LedgerDirectory({
 
   // Group-by: partition rows into labeled sections (order preserved)
   const groups = useMemo(() => {
-    const paged = entries.slice(0, shown);
+    const paged = filtered.slice(0, shown);
     if (groupBy === "none") return [{ key: "all", label: null as string | null, items: paged }];
     const m = new Map<string, DirectoryEntry[]>();
     for (const e of paged) {
@@ -364,7 +387,7 @@ export default function LedgerDirectory({
           : key.replace(/_/g, " "),
       items,
     }));
-  }, [entries, groupBy, shown]);
+  }, [filtered, groupBy, shown]);
 
   const onHeaderDown = (key: ColKey, ev: React.PointerEvent) => {
     if ("locked" in COL_BY_KEY[key] && COL_BY_KEY[key].locked) return;
@@ -403,7 +426,7 @@ export default function LedgerDirectory({
             <span className="min-w-0">
               <span className="block font-body text-[13px] font-medium text-brand-navy
                 leading-5 truncate">
-                <Highlight text={clean(e.item)} query={q} />
+                <Highlight text={clean(e.item)} query={liveQ} />
               </span>
               <span className="block font-body text-[11px] text-brand-grey/60 leading-4 truncate">
                 {e.sale_ref ?? ""}
@@ -569,9 +592,9 @@ export default function LedgerDirectory({
 
   return (
     <>
-    {q && (
+    {liveQ && (
       <p className="px-1 pb-3 font-body text-[13px] text-brand-grey">
-        {entries.length} result{entries.length === 1 ? "" : "s"} for &ldquo;{q}&rdquo;
+        {filtered.length} result{filtered.length === 1 ? "" : "s"} for &ldquo;{liveQ}&rdquo;
       </p>
     )}
     {/* Notion-style table — desktop default */}
@@ -647,19 +670,19 @@ export default function LedgerDirectory({
           ))}
         </tbody>
       </table>
-      {entries.length === 0 && (
+      {filtered.length === 0 && (
         <div className="px-4 py-10 text-center">
           <p className="font-body text-sm text-brand-grey">
-            {q ? <>No entries match &ldquo;{q}&rdquo;.</> : "No entries."}
+            {liveQ ? <>No entries match &ldquo;{liveQ}&rdquo;.</> : "No entries."}
           </p>
-          {q && (
-            <Link
-              href={clearHref}
+          {liveQ && (
+            <button
+              onClick={() => mod ? mod.setQ("") : router.push(clearHref)}
               className="inline-block mt-2 font-body text-[13px] font-semibold
                 text-brand-burgundy px-3 py-1.5 rounded-lg active:bg-brand-burgundy/[0.06]"
             >
               Clear search
-            </Link>
+            </button>
           )}
         </div>
       )}
@@ -670,7 +693,7 @@ export default function LedgerDirectory({
           className="w-full py-3 text-center font-body text-xs text-brand-grey
             hover:text-brand-burgundy transition-colors"
         >
-          Loading more… ({entries.length - shown} remaining)
+          Loading more… ({filtered.length - shown} remaining)
         </button>
       )}
       </div>
@@ -709,7 +732,7 @@ export default function LedgerDirectory({
                     <div className="flex-1 min-w-0">
                       <p className="font-body text-brand-navy font-medium truncate flex items-center gap-1.5">
                         <NotionIcon name={e.icon_name} color={e.icon_color} className="shrink-0 -mt-px" />
-                        <span className="truncate"><Highlight text={clean(e.item)} query={q} /></span>
+                        <span className="truncate"><Highlight text={clean(e.item)} query={liveQ} /></span>
                       </p>
                       <p className="font-body text-brand-grey text-[13px] truncate">
                         {[
@@ -755,7 +778,7 @@ export default function LedgerDirectory({
           className="w-full py-3 text-center font-body text-xs text-brand-grey
             hover:text-brand-burgundy transition-colors"
         >
-          Loading more… ({entries.length - shown} remaining)
+          Loading more… ({filtered.length - shown} remaining)
         </button>
       )}
     </motion.div>

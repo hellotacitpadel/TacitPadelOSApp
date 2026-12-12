@@ -223,7 +223,7 @@ export default async function OrganisationsPage({
         {/* Directory */}
         {organisations && organisations.length > 0 ? (
           <OrganisationDirectory
-            key={[status, filter, club, hierarchy, platform, sort, q, page].join("|")}
+            key={[status, filter, club, hierarchy, platform, sort, page].join("|")}
             organisations={organisations}
             grouped={!sort || sort.startsWith("name")}
           />

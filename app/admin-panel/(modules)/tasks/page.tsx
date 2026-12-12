@@ -124,24 +124,8 @@ export default async function TasksPage({
   if (fPriority) rows = rows.filter((t) => (t.priority ?? "none") === fPriority);
   if (fGroup) rows = rows.filter((t) => (t.db_group ?? "none") === fGroup);
 
-  if (q) {
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    rows = rows.filter((t) =>
-      words.every((w) =>
-        [
-          t.title,
-          t.status,
-          t.task_type,
-          t.db_group,
-          ...t.task_responsible.map((r) => full(one(r.people))),
-        ]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase()
-          .includes(w)
-      )
-    );
-  }
+  // Search is client-side (ModuleSearchProvider) — typing must not trigger
+  // a server navigation; ?q= is only a URL-level bookmark.
 
   // ---- Deadline buckets ----
   const toTask = (t: TaskRow): DirectoryTask => ({
@@ -204,7 +188,7 @@ export default async function TasksPage({
         priorityBreakdown={by("priority")}
         groupBreakdown={by("db_group")}
         total={all.length}
-        controls={<TasksFilters />}
+        controls={<TasksFilters count={all.length} />}
         updates={
           updates.length > 0 ? (
             <div className="bg-white rounded-2xl border border-brand-grey/10 overflow-hidden">
@@ -215,7 +199,7 @@ export default async function TasksPage({
       >
         {/* Mobile: compact controls row (desktop lives in the tabs row) */}
         <div className="sm:hidden flex justify-end">
-          <TasksFilters />
+          <TasksFilters count={all.length} />
         </div>
 
         {(view !== "active" || q || fType || fPriority || fGroup) && (
@@ -226,7 +210,6 @@ export default async function TasksPage({
               fType && fType.replace(/_/g, " "),
               fPriority && `${fPriority} priority`,
               fGroup && `group: ${fGroup}`,
-              q && `“${q}”`,
             ]
               .filter(Boolean)
               .map((f) => (
@@ -253,7 +236,6 @@ export default async function TasksPage({
           <div className="bg-white rounded-2xl border border-brand-grey/10 p-10 text-center">
             <p className="font-body text-brand-grey text-sm">
               No {viewLabel} tasks
-              {q && <span className="font-medium text-brand-navy"> matching “{q}”</span>}
             </p>
           </div>
         )}

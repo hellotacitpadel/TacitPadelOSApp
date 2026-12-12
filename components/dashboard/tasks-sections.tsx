@@ -4,6 +4,7 @@ import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import AnimatedStats, { type Stat } from "@/components/dashboard/animated-stats";
+import { ModuleSearchProvider } from "@/components/dashboard/module-search";
 
 export interface Breakdown {
   label: string;
@@ -141,6 +142,7 @@ export default function TasksSections({
   );
 
   return (
+    <ModuleSearchProvider>
     <div className="space-y-5">
       <div className="flex items-center gap-3">
         <div className="flex p-1 bg-brand-grey/[0.08] rounded-xl w-full sm:w-80 shrink-0 mx-auto sm:mx-0">
@@ -213,5 +215,6 @@ export default function TasksSections({
         )}
       </AnimatePresence>
     </div>
+    </ModuleSearchProvider>
   );
 }

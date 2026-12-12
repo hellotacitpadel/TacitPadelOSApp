@@ -78,12 +78,13 @@ const FILTER_GROUPS = [
 ];
 
 // Compact toolbar cluster: expanding search icon + sort + filter
-export default function LedgerFilters() {
+export default function LedgerFilters({ count = 0 }: { count?: number }) {
 
 
   return (
     <div className="flex items-center gap-2">
-            <ExpandingSearch placeholder="Search ledger" storageKey="ledger" />
+            <ExpandingSearch placeholder="Search ledger" storageKey="ledger"
+        scope={count ? `${count.toLocaleString("id-ID")} entries` : undefined} />
       <LedgerSort />
       <FilterSheet groups={FILTER_GROUPS} />
       <LedgerViewMenu />

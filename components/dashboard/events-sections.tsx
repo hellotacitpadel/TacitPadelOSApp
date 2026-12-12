@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import AnimatedStats, { type Stat } from "@/components/dashboard/animated-stats";
+import { ModuleSearchProvider } from "@/components/dashboard/module-search";
 
 export interface Breakdown {
   label: string;
@@ -349,6 +350,7 @@ export default function EventsSections({
   );
 
   return (
+    <ModuleSearchProvider>
     <div className="space-y-5">
       {/* Tabs + table controls on one row */}
       <div className="flex items-center gap-3">
@@ -383,7 +385,7 @@ export default function EventsSections({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
-            className="space-y-4"
+            className="space-y-5"
           >
             {/* Dashboard period scoper */}
             <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -412,21 +414,39 @@ export default function EventsSections({
                 Tap a card or row to drill in
               </p>
             </div>
-            <AnimatedStats stats={stats} onStatClick={onStat} />
-            {monthChartCard}
-            {breakdownCard("By status", statusBreakdown, (l) => statusBarColors[l] ?? "bg-brand-grey/40", "status")}
-            {breakdownCard("By type", typeBreakdown, (l) => typeBarColors[l] ?? "bg-brand-navy/70", "type")}
-            <div className="grid gap-4 lg:grid-cols-2">
-              {kindBreakdown.length > 0 && donutCard("By kind", kindBreakdown, kindColors, "kind")}
-              {coachBreakdown.length > 0 &&
-                breakdownCard("Top coaches", coachBreakdown, () => "bg-brand-navy/70", "coach")}
-              {facilityBreakdown.length > 0 &&
-                breakdownCard("By facility", facilityBreakdown, () => "bg-brand-green", "facility")}
-              {areaBreakdown.length > 0 &&
-                breakdownCard("By area", areaBreakdown, () => "bg-brand-burgundy/70", "area")}
-              {clubBreakdown.length > 0 &&
-                breakdownCard("By club", clubBreakdown, () => "bg-brand-grey/50", "club")}
-            </div>
+
+            {/* Overview */}
+            <section className="space-y-2.5">
+              <h3 className="font-body text-[11px] font-medium uppercase tracking-wide text-brand-grey px-1">
+                Overview
+              </h3>
+              <div className="space-y-4">
+                <AnimatedStats stats={stats} onStatClick={onStat} />
+                {monthChartCard}
+              </div>
+            </section>
+
+            {/* Breakdown */}
+            <section className="space-y-2.5">
+              <h3 className="font-body text-[11px] font-medium uppercase tracking-wide text-brand-grey px-1">
+                Breakdown
+              </h3>
+              <div className="space-y-4">
+                {breakdownCard("By status", statusBreakdown, (l) => statusBarColors[l] ?? "bg-brand-grey/40", "status")}
+                {breakdownCard("By type", typeBreakdown, (l) => typeBarColors[l] ?? "bg-brand-navy/70", "type")}
+                <div className="grid gap-4 lg:grid-cols-2">
+                  {kindBreakdown.length > 0 && donutCard("By kind", kindBreakdown, kindColors, "kind")}
+                  {coachBreakdown.length > 0 &&
+                    breakdownCard("Top coaches", coachBreakdown, () => "bg-brand-navy/70", "coach")}
+                  {facilityBreakdown.length > 0 &&
+                    breakdownCard("By facility", facilityBreakdown, () => "bg-brand-green", "facility")}
+                  {areaBreakdown.length > 0 &&
+                    breakdownCard("By area", areaBreakdown, () => "bg-brand-burgundy/70", "area")}
+                  {clubBreakdown.length > 0 &&
+                    breakdownCard("By club", clubBreakdown, () => "bg-brand-grey/50", "club")}
+                </div>
+              </div>
+            </section>
           </motion.div>
         ) : section === "updates" ? (
           <motion.div
@@ -454,5 +474,6 @@ export default function EventsSections({
         )}
       </AnimatePresence>
     </div>
+    </ModuleSearchProvider>
   );
 }

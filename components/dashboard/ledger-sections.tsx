@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import AnimatedStats, { type Stat } from "@/components/dashboard/animated-stats";
+import { ModuleSearchProvider } from "@/components/dashboard/module-search";
 
 export interface Breakdown {
   label: string;
@@ -260,6 +261,7 @@ export default function LedgerSections({
   );
 
   return (
+    <ModuleSearchProvider>
     <div className="space-y-5">
       {/* Tabs + table controls on one row */}
       <div className="flex items-center gap-3">
@@ -294,7 +296,7 @@ export default function LedgerSections({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
-            className="space-y-4"
+            className="space-y-5"
           >
             {/* Dashboard period scoper */}
             <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -323,26 +325,44 @@ export default function LedgerSections({
                 Tap a card or row to drill in
               </p>
             </div>
-            <AnimatedStats stats={stats} onStatClick={onStat} />
-            {monthChartCard}
-            {moneyBreakdown.length > 0 &&
-              breakdownCard(
-                "Money movement",
-                moneyBreakdown,
-                (l) => directionBarColors[l] ?? "bg-brand-grey/40",
-                "direction",
-                idrCompact,
-                moneyTotal,
-              )}
-            {breakdownCard("By payment status", statusBreakdown, (l) => statusBarColors[l] ?? "bg-brand-grey/40", "status")}
-            <div className="grid gap-4 lg:grid-cols-2">
-              {directionBreakdown.length > 0 &&
-                breakdownCard("By direction", directionBreakdown, (l) => directionBarColors[l] ?? "bg-brand-grey/40", "direction")}
-              {typeBreakdown.length > 0 &&
-                breakdownCard("By record type", typeBreakdown, (l) => typeBarColors[l] ?? "bg-brand-navy/70", "rectype")}
-            </div>
-            {categoryBreakdown.length > 0 &&
-              breakdownCard("By budget category", categoryBreakdown, () => "bg-brand-burgundy", "category")}
+
+            {/* Overview */}
+            <section className="space-y-2.5">
+              <h3 className="font-body text-[11px] font-medium uppercase tracking-wide text-brand-grey px-1">
+                Overview
+              </h3>
+              <div className="space-y-4">
+                <AnimatedStats stats={stats} onStatClick={onStat} />
+                {monthChartCard}
+                {moneyBreakdown.length > 0 &&
+                  breakdownCard(
+                    "Money movement",
+                    moneyBreakdown,
+                    (l) => directionBarColors[l] ?? "bg-brand-grey/40",
+                    "direction",
+                    idrCompact,
+                    moneyTotal,
+                  )}
+              </div>
+            </section>
+
+            {/* Breakdown */}
+            <section className="space-y-2.5">
+              <h3 className="font-body text-[11px] font-medium uppercase tracking-wide text-brand-grey px-1">
+                Breakdown
+              </h3>
+              <div className="space-y-4">
+                {breakdownCard("By payment status", statusBreakdown, (l) => statusBarColors[l] ?? "bg-brand-grey/40", "status")}
+                <div className="grid gap-4 lg:grid-cols-2">
+                  {directionBreakdown.length > 0 &&
+                    breakdownCard("By direction", directionBreakdown, (l) => directionBarColors[l] ?? "bg-brand-grey/40", "direction")}
+                  {typeBreakdown.length > 0 &&
+                    breakdownCard("By record type", typeBreakdown, (l) => typeBarColors[l] ?? "bg-brand-navy/70", "rectype")}
+                </div>
+                {categoryBreakdown.length > 0 &&
+                  breakdownCard("By budget category", categoryBreakdown, () => "bg-brand-burgundy", "category")}
+              </div>
+            </section>
           </motion.div>
         ) : section === "updates" ? (
           <motion.div
@@ -370,5 +390,6 @@ export default function LedgerSections({
         )}
       </AnimatePresence>
     </div>
+    </ModuleSearchProvider>
   );
 }

@@ -21,12 +21,13 @@ const GROUPS: FilterGroup[] = [
 ];
 
 // Compact toolbar cluster: expanding search icon + filter
-export default function TasksFilters() {
+export default function TasksFilters({ count = 0 }: { count?: number }) {
 
 
   return (
     <div className="flex items-center gap-2">
-            <ExpandingSearch placeholder="Search tasks" storageKey="tasks" />
+            <ExpandingSearch placeholder="Search tasks" storageKey="tasks"
+        scope={count ? `${count.toLocaleString("id-ID")} tasks` : undefined} />
       <FilterSheet groups={GROUPS} />
     </div>
   );

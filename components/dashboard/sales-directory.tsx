@@ -12,6 +12,7 @@ import SelectionBar from "@/components/ui/selection-bar";
 import { usePendingSales } from "@/components/ui/pending-sales";
 import { useExpandNav } from "@/components/ui/expand-nav";
 import { useToast } from "@/components/ui/toast";
+import { useModuleSearch } from "@/components/dashboard/module-search";
 import { callOrQueue, queuedDeletedIds, QUEUE_CHANGED } from "@/components/ui/offline-queue";
 import { deleteSale } from "@/app/admin-panel/(modules)/sales/actions";
 import NotionIcon from "./notion-icon";
@@ -331,7 +332,30 @@ export default function SalesDirectory({
   const { info, error: toastError } = useToast();
   const { pending } = usePendingSales();
   const expandNav = useExpandNav();
+  const mod = useModuleSearch();
+  const liveQ = (mod ? mod.q : q).trim().toLowerCase();
   const allSales = useMemo(() => [...pending, ...sales], [pending, sales]);
+
+  // Client-side search — every word must match somewhere on the row:
+  // title, ref, statuses, payment details, linked events/areas, verifier names, amounts
+  const filtered = useMemo(() => {
+    if (!liveQ) return allSales;
+    const words = liveQ.split(/\s+/).filter(Boolean);
+    return allSales.filter((s) =>
+      words.every((w) =>
+        [
+          s.title, s.sale_ref, s.status, s.sale_type, s.sale_role,
+          s.payment_channel, s.paid_to, s.payment_processing_status,
+          s.discount_explanation, s.discount_reasons?.join(" "),
+          s.events.map((e) => e.title).join(" "), s.areas.join(" "),
+          verifiedByNames[s.id]?.join(" "),
+          s.final_charged_price_idr, s.coaches_fee_idr, s.court_rental_idr,
+        ]
+          .filter((v) => v != null).join(" ").replace(/_/g, " ").toLowerCase()
+          .includes(w)
+      )
+    );
+  }, [allSales, liveQ, verifiedByNames]);
   const deleteTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   // Optimistic delete — hidden rows vanish instantly; Undo restores them.
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
@@ -450,8 +474,8 @@ export default function SalesDirectory({
   // Client-side pagination — reveal 50 at a time via a scroll sentinel.
   const PAGE = 50;
   const [shown, setShown] = useState(PAGE);
-  useEffect(() => setShown(PAGE), [sales]);
-  const hasMore = shown < sales.length;
+  useEffect(() => setShown(PAGE), [filtered]);
+  const hasMore = shown < filtered.length;
   const sentinelsRef = useRef<HTMLElement[]>([]);
   const addSentinel = (el: HTMLElement | null) => {
     if (el && !sentinelsRef.current.includes(el)) sentinelsRef.current.push(el);
@@ -470,13 +494,13 @@ export default function SalesDirectory({
   // iOS-style date sections for the mobile list
   const sections = useMemo(() => {
     const map = new Map<string, DirectorySale[]>();
-    for (const s of allSales.slice(0, shown + pending.length)) {
+    for (const s of filtered.slice(0, shown + pending.length)) {
       if (hiddenIds.has(s.id)) continue;
       const k = s.revenue_date ? dayKey.format(new Date(s.revenue_date)) : "undated";
       map.set(k, [...(map.get(k) ?? []), s]);
     }
     return [...map.entries()];
-  }, [allSales, shown, hiddenIds, pending.length]);
+  }, [filtered, shown, hiddenIds, pending.length]);
 
   const statusPill = (s: string) => (
     <span
@@ -500,7 +524,7 @@ export default function SalesDirectory({
 
   // Group-by: partition rows into labeled sections (order preserved)
   const groups = useMemo(() => {
-    const paged = allSales
+    const paged = filtered
       .slice(0, shown + pending.length)
       .filter((s) => !hiddenIds.has(s.id));
     if (groupBy === "none") return [{ key: "all", label: null as string | null, items: paged }];
@@ -532,7 +556,7 @@ export default function SalesDirectory({
             : key.replace(/_/g, " "),
       items,
     }));
-  }, [allSales, groupBy, shown, hiddenIds, pending.length]);
+  }, [filtered, groupBy, shown, hiddenIds, pending.length]);
 
   const onHeaderDown = (key: ColKey, ev: React.PointerEvent) => {
     if ("locked" in COL_BY_KEY[key] && COL_BY_KEY[key].locked) return;
@@ -593,7 +617,7 @@ export default function SalesDirectory({
             <span className="min-w-0">
               <span className="block font-body text-[13px] font-medium text-brand-navy
                 leading-5 truncate">
-                <Highlight text={clean(s.title)} query={q} />
+                <Highlight text={clean(s.title)} query={liveQ} />
               </span>
               <span className="block font-body text-[11px] text-brand-grey/60 leading-4 truncate">
                 {s.sale_role !== "revenue" ? s.sale_role : ""}
@@ -774,9 +798,9 @@ export default function SalesDirectory({
 
   return (
     <>
-    {q && (
+    {liveQ && (
       <p className="px-1 pb-3 font-body text-[13px] text-brand-grey">
-        {sales.length} result{sales.length === 1 ? "" : "s"} for &ldquo;{q}&rdquo;
+        {filtered.length} result{filtered.length === 1 ? "" : "s"} for &ldquo;{liveQ}&rdquo;
       </p>
     )}
     {/* Notion-style table — desktop default */}
@@ -852,19 +876,19 @@ export default function SalesDirectory({
           ))}
         </tbody>
       </table>
-      {sales.length === 0 && (
+      {filtered.length === 0 && (
         <div className="px-4 py-10 text-center">
           <p className="font-body text-sm text-brand-grey">
-            {q ? <>No sales match &ldquo;{q}&rdquo;.</> : "No sales."}
+            {liveQ ? <>No sales match &ldquo;{liveQ}&rdquo;.</> : "No sales."}
           </p>
-          {q && (
-            <Link
-              href={clearHref}
+          {liveQ && (
+            <button
+              onClick={() => mod ? mod.setQ("") : router.push(clearHref)}
               className="inline-block mt-2 font-body text-[13px] font-semibold
                 text-brand-burgundy px-3 py-1.5 rounded-lg active:bg-brand-burgundy/[0.06]"
             >
               Clear search
-            </Link>
+            </button>
           )}
         </div>
       )}
@@ -875,7 +899,7 @@ export default function SalesDirectory({
           className="w-full py-3 text-center font-body text-xs text-brand-grey
             hover:text-brand-burgundy transition-colors"
         >
-          Loading more… ({sales.length - shown} remaining)
+          Loading more… ({filtered.length - shown} remaining)
         </button>
       )}
       </div>
@@ -906,7 +930,7 @@ export default function SalesDirectory({
                   <div className="flex-1 min-w-0">
                     <p className="font-body text-brand-navy font-medium truncate flex items-center gap-1.5">
                       <NotionIcon name={s.icon_name} color={s.icon_color} className="shrink-0 -mt-px" />
-                      <span className="truncate"><Highlight text={clean(s.title)} query={q} /></span>
+                      <span className="truncate"><Highlight text={clean(s.title)} query={liveQ} /></span>
                     </p>
                     <p className="font-body text-brand-grey text-[13px] truncate">
                       {[
@@ -998,7 +1022,7 @@ export default function SalesDirectory({
           className="w-full py-3 text-center font-body text-xs text-brand-grey
             hover:text-brand-burgundy transition-colors"
         >
-          Loading more… ({sales.length - shown} remaining)
+          Loading more… ({filtered.length - shown} remaining)
         </button>
       )}
     </motion.div>
@@ -1007,7 +1031,7 @@ export default function SalesDirectory({
       {selecting && (
         <SelectionBar
           count={sel.size}
-          onSelectAll={() => setSelected(new Set(sales.slice(0, shown).map((s) => s.id)))}
+          onSelectAll={() => setSelected(new Set(filtered.slice(0, shown).map((s) => s.id)))}
           onClear={() => setSelected(new Set())}
           onDelete={batchDelete}
           onDone={() => setSelected(null)}

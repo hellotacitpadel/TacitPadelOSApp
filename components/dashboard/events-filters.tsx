@@ -90,12 +90,13 @@ const FILTER_GROUPS = [
 ];
 
 // Compact toolbar cluster: expanding search icon + sort + filter
-export default function EventsFilters({ coaches = [] }: { coaches?: string[] }) {
+export default function EventsFilters({ coaches = [], count = 0 }: { coaches?: string[]; count?: number }) {
 
 
   return (
     <div className="flex items-center gap-2">
-            <ExpandingSearch placeholder="Search events" storageKey="events" />
+            <ExpandingSearch placeholder="Search events" storageKey="events"
+        scope={count ? `${count.toLocaleString("id-ID")} events` : undefined} />
       <EventsSort />
       <FilterSheet
         groups={[

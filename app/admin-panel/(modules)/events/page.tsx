@@ -290,14 +290,8 @@ export default async function EventsPage({
     );
   if (filter === "containers") rows = rows.filter((e) => kindOf(e) === "container");
   if (filter === "enrollments") rows = rows.filter((e) => kindOf(e) === "enrollment");
-  if (q) {
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    rows = rows.filter((e) =>
-      words.every((w) =>
-        [e.title, e.court_name].filter(Boolean).join(" ").toLowerCase().includes(w)
-      )
-    );
-  }
+  // Search is client-side (ModuleSearchProvider) — typing must not trigger
+  // a server navigation; ?q= is only a URL-level bookmark.
 
   // ---- Sort ----
   const ts = (e: (typeof all)[number]) =>
@@ -382,7 +376,7 @@ export default async function EventsPage({
         controls={
           <>
             <LayoutSwitcher />
-            <EventsFilters coaches={coachOptions} />
+            <EventsFilters coaches={coachOptions} count={all.length} />
             <TableViewMenu />
           </>
         }
@@ -415,7 +409,7 @@ export default async function EventsPage({
         {/* Mobile: compact controls row — layout lives under ⋯ (desktop lives in the table toolbar) */}
         <div className="sm:hidden flex items-center justify-end gap-2">
           <LayoutMenu />
-          <EventsFilters coaches={coachOptions} />
+          <EventsFilters coaches={coachOptions} count={all.length} />
         </div>
 
         {/* Active filter indicator */}
@@ -454,19 +448,11 @@ export default async function EventsPage({
         )}
 
         {pageRows.length > 0 ? (
-          <>
-            {q && (
-              <p className="px-1 pb-3 font-body text-[13px] text-brand-grey">
-                {pageRows.length} result{pageRows.length === 1 ? "" : "s"} for &ldquo;{q}&rdquo;
-              </p>
-            )}
-            <EventsDirectory events={pageRows} q={q} />
-          </>
+          <EventsDirectory events={pageRows} q={q} />
         ) : (
           <div className="bg-white rounded-2xl border border-brand-grey/10 p-10 text-center">
             <p className="font-body text-brand-grey text-sm">
-              No events match
-              {q && <span className="font-medium text-brand-navy"> “{q}”</span>}
+              No events
               {status && <span> in {status.replace(/_/g, " ")}</span>}
             </p>
           </div>
