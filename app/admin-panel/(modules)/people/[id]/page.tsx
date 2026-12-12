@@ -17,11 +17,12 @@ const clean = (s: string | null) => {
 const personName = (p: { first_name: string | null; last_name: string | null }) =>
   [clean(p.first_name), clean(p.last_name)].filter(Boolean).join(" ") || "Unknown";
 
-export default async function PersonDetailPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default async function PersonDetailPage(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+) {
+  const params = await props.params;
   const { supabase, roles } = await requireRole("staff");
   const canSeeHR = roles.some((r) => r === "supervisor" || r === "admin");
 

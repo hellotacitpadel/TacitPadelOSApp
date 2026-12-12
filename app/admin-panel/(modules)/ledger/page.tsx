@@ -52,23 +52,24 @@ async function fetchAll(
   }
 }
 
-export default async function LedgerPage({
-  searchParams,
-}: {
-  searchParams: {
-    q?: string;
-    status?: string;
-    filter?: string;
-    direction?: string;
-    rectype?: string;
-    audit?: string;
-    category?: string;
-    fx?: string;
-    month?: string;
-    period?: string;
-    sort?: string;
-  };
-}) {
+export default async function LedgerPage(
+  props: {
+    searchParams: Promise<{
+      q?: string;
+      status?: string;
+      filter?: string;
+      direction?: string;
+      rectype?: string;
+      audit?: string;
+      category?: string;
+      fx?: string;
+      month?: string;
+      period?: string;
+      sort?: string;
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const { supabase } = await requireRole("supervisor");
 
   const q = (searchParams.q ?? "").replace(/[(),'";\\%_""]/g, "").trim();

@@ -32,6 +32,7 @@ export default function ExpandingSearch({
 
   useEffect(() => {
     try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- post-hydration read from localStorage
       setRecents(JSON.parse(localStorage.getItem(lsKey) ?? "[]"));
     } catch { /* ignore */ }
   }, [lsKey]);

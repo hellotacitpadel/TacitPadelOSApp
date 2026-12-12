@@ -29,16 +29,17 @@ interface PaymentRow {
   amount_idr: number | null;
 }
 
-export default async function EmployeesPage({
-  searchParams,
-}: {
-  searchParams: {
-    q?: string;
-    role?: string;
-    sort?: string;
-    page?: string;
-  };
-}) {
+export default async function EmployeesPage(
+  props: {
+    searchParams: Promise<{
+      q?: string;
+      role?: string;
+      sort?: string;
+      page?: string;
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const { supabase } = await requireRole("supervisor");
 
   const q = (searchParams.q ?? "").replace(/[(),'";\\%_""]/g, "").trim();

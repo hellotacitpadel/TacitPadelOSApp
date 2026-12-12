@@ -32,24 +32,25 @@ function wibDay(iso: string) {
   }).format(new Date(iso));
 }
 
-export default async function SalesPage({
-  searchParams,
-}: {
-  searchParams: {
-    q?: string;
-    status?: string;
-    filter?: string;
-    role?: string;
-    type?: string;
-    channel?: string;
-    paidto?: string;
-    processing?: string;
-    area?: string;
-    month?: string;
-    period?: string;
-    sort?: string;
-  };
-}) {
+export default async function SalesPage(
+  props: {
+    searchParams: Promise<{
+      q?: string;
+      status?: string;
+      filter?: string;
+      role?: string;
+      type?: string;
+      channel?: string;
+      paidto?: string;
+      processing?: string;
+      area?: string;
+      month?: string;
+      period?: string;
+      sort?: string;
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const { supabase } = await requireRole("staff");
 
   const q = (searchParams.q ?? "").replace(/[(),'";\\%_""]/g, "").trim();

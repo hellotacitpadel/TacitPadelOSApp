@@ -9,11 +9,12 @@ const initials = (name: string) =>
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const idr = (n: number) => `Rp ${(n * 1000).toLocaleString("id-ID")}`;
 
-export default async function OrganisationDetailPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default async function OrganisationDetailPage(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+) {
+  const params = await props.params;
   const { supabase } = await requireRole("staff");
 
   const { data: org } = await supabase

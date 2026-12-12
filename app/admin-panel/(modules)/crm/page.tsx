@@ -36,11 +36,12 @@ const followUpFmt = new Intl.DateTimeFormat("en-GB", {
   day: "numeric", month: "short",
 });
 
-export default async function CrmPage({
-  searchParams,
-}: {
-  searchParams: { q?: string; filter?: string; c?: string };
-}) {
+export default async function CrmPage(
+  props: {
+    searchParams: Promise<{ q?: string; filter?: string; c?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const { supabase, user } = await requireRole("staff");
 
   const q = (searchParams.q ?? "").replace(/[(),'";\\%_""]/g, "").trim();

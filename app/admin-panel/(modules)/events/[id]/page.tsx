@@ -20,11 +20,12 @@ const ymdFmt = new Intl.DateTimeFormat("en-CA", {
 const personName = (p: { first_name: string | null; last_name: string | null }) =>
   [p.first_name, p.last_name].filter(Boolean).join(" ") || "Unknown";
 
-export default async function EventDetailPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default async function EventDetailPage(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+) {
+  const params = await props.params;
   const { supabase } = await requireRole("staff");
 
   const { data: event } = await supabase.from("events").select("*").eq("id", params.id).single();

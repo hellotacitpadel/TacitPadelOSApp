@@ -11,11 +11,12 @@ const idr = (n: number | null) =>
 const personName = (p: { first_name: string | null; last_name: string | null }) =>
   [p.first_name, p.last_name].filter(Boolean).join(" ") || "Unknown";
 
-export default async function InvoiceDetailPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default async function InvoiceDetailPage(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+) {
+  const params = await props.params;
   const { supabase } = await requireRole("supervisor");
 
   const { data: invoice } = await supabase.from("invoices").select("*").eq("id", params.id).single();

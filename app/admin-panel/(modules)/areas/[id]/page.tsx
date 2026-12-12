@@ -9,11 +9,12 @@ const dateFmt = new Intl.DateTimeFormat("en-GB", {
 const personName = (p: { first_name: string | null; last_name: string | null }) =>
   [p.first_name, p.last_name].filter(Boolean).join(" ") || "Unknown";
 
-export default async function AreaDetailPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default async function AreaDetailPage(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+) {
+  const params = await props.params;
   const { supabase } = await requireRole("staff");
 
   const { data: area } = await supabase.from("areas").select("*").eq("id", params.id).single();

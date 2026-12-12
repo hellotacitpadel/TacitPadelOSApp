@@ -18,20 +18,21 @@ const ALL_STATUSES = [
   "archived",
 ];
 
-export default async function OrganisationsPage({
-  searchParams,
-}: {
-  searchParams: {
-    q?: string;
-    status?: string;
-    filter?: string;
-    club?: string;
-    hierarchy?: string;
-    platform?: string;
-    sort?: string;
-    page?: string;
-  };
-}) {
+export default async function OrganisationsPage(
+  props: {
+    searchParams: Promise<{
+      q?: string;
+      status?: string;
+      filter?: string;
+      club?: string;
+      hierarchy?: string;
+      platform?: string;
+      sort?: string;
+      page?: string;
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const { supabase } = await requireRole("admin");
 
   const q = (searchParams.q ?? "")

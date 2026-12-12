@@ -13,19 +13,20 @@ function wibDay(iso: string) {
   }).format(new Date(iso));
 }
 
-export default async function ClubsPage({
-  searchParams,
-}: {
-  searchParams: {
-    q?: string;
-    sort?: string;
-    org?: string;
-    flag?: string;
-    courts?: string;
-    events?: string;
-    period?: string;
-  };
-}) {
+export default async function ClubsPage(
+  props: {
+    searchParams: Promise<{
+      q?: string;
+      sort?: string;
+      org?: string;
+      flag?: string;
+      courts?: string;
+      events?: string;
+      period?: string;
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const { supabase } = await requireRole("admin");
 
   const q = (searchParams.q ?? "").trim().toLowerCase();

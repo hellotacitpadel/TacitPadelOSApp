@@ -44,25 +44,26 @@ function wibDay(iso: string) {
   }).format(new Date(iso));
 }
 
-export default async function EventsPage({
-  searchParams,
-}: {
-  searchParams: {
-    q?: string;
-    status?: string;
-    filter?: string;
-    kind?: string;
-    type?: string;
-    code?: string;
-    facility?: string;
-    coach?: string;
-    area?: string;
-    club?: string;
-    month?: string;
-    period?: string;
-    sort?: string;
-  };
-}) {
+export default async function EventsPage(
+  props: {
+    searchParams: Promise<{
+      q?: string;
+      status?: string;
+      filter?: string;
+      kind?: string;
+      type?: string;
+      code?: string;
+      facility?: string;
+      coach?: string;
+      area?: string;
+      club?: string;
+      month?: string;
+      period?: string;
+      sort?: string;
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const { supabase, user } = await requireRole("staff");
 
   const { data: me } = await supabase

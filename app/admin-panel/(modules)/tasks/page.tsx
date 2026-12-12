@@ -33,11 +33,12 @@ const one = <T,>(v: T | T[] | null): T | null =>
 const full = (p: PersonName | null) =>
   p ? [p.first_name, p.last_name].filter(Boolean).join(" ") || null : null;
 
-export default async function TasksPage({
-  searchParams,
-}: {
-  searchParams: { q?: string; view?: string; type?: string; priority?: string; group?: string };
-}) {
+export default async function TasksPage(
+  props: {
+    searchParams: Promise<{ q?: string; view?: string; type?: string; priority?: string; group?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const { supabase, user } = await requireRole("staff");
 
   const q = (searchParams.q ?? "").replace(/[(),'";\\%_""]/g, "").trim();
@@ -91,8 +92,8 @@ export default async function TasksPage({
   }));
 
   const now = new Date();
-  const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0);
-  const weekEnd = new Date(todayStart); weekEnd.setDate(weekEnd.getDate() + 7);
+  const todayStart = new Date(now);todayStart.setHours(0, 0, 0, 0);
+  const weekEnd = new Date(todayStart);weekEnd.setDate(weekEnd.getDate() + 7);
 
   const isActive = (t: TaskRow) => !CLOSED.includes(t.status);
   const isOverdue = (t: TaskRow) =>

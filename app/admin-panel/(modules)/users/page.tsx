@@ -14,11 +14,12 @@ function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
 }
 
-export default async function UsersPage({
-  searchParams,
-}: {
-  searchParams: { q?: string; role?: string };
-}) {
+export default async function UsersPage(
+  props: {
+    searchParams: Promise<{ q?: string; role?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const { supabase, user } = await requireRole("admin");
 
   const q = (searchParams.q ?? "").replace(/[(),'";\\%_""]/g, "").trim();

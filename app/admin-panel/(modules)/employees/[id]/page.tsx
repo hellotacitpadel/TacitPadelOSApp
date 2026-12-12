@@ -64,11 +64,12 @@ function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
 }
 
-export default async function EmployeeDetailPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default async function EmployeeDetailPage(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+) {
+  const params = await props.params;
   const { supabase } = await requireRole("supervisor");
 
   const { data: profileData } = await supabase

@@ -20,11 +20,12 @@ const dFmt = new Intl.DateTimeFormat("en-GB", {
 const fmt = (iso: string | null) => (iso ? dtFmt.format(new Date(iso)) : null);
 const fmtD = (iso: string | null) => (iso ? dFmt.format(new Date(iso)) : null);
 
-export default async function TaskPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default async function TaskPage(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+) {
+  const params = await props.params;
   const { supabase, user } = await requireRole("staff");
 
   const [{ data: t }, { data: me }, { data: staffData }] = await Promise.all([

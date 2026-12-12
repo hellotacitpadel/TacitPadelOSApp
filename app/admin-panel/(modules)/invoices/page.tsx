@@ -9,17 +9,18 @@ import InvoicesDirectory, {
 
 const PAGE_SIZE = 50;
 
-export default async function InvoicesPage({
-  searchParams,
-}: {
-  searchParams: {
-    q?: string;
-    status?: string;
-    filter?: string;
-    sort?: string;
-    page?: string;
-  };
-}) {
+export default async function InvoicesPage(
+  props: {
+    searchParams: Promise<{
+      q?: string;
+      status?: string;
+      filter?: string;
+      sort?: string;
+      page?: string;
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const { supabase } = await requireRole("supervisor");
 
   const q = (searchParams.q ?? "").replace(/[(),'";\\%_""]/g, "").trim();

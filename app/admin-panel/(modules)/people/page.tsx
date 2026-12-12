@@ -25,22 +25,23 @@ const wibDay = (iso: string) =>
     timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit",
   }).format(new Date(iso));
 
-export default async function PeoplePage({
-  searchParams,
-}: {
-  searchParams: {
-    q?: string;
-    status?: string;
-    filter?: string;
-    type?: string;
-    level?: string;
-    interest?: string;
-    account?: string;
-    gender?: string;
-    period?: string;
-    sort?: string;
-  };
-}) {
+export default async function PeoplePage(
+  props: {
+    searchParams: Promise<{
+      q?: string;
+      status?: string;
+      filter?: string;
+      type?: string;
+      level?: string;
+      interest?: string;
+      account?: string;
+      gender?: string;
+      period?: string;
+      sort?: string;
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const { supabase, roles } = await requireRole("staff");
   const canSeeHR = roles.some((r) => r === "supervisor" || r === "admin");
 
@@ -105,7 +106,7 @@ export default async function PeoplePage({
 
   // Search is client-side (ModuleSearchProvider) — typing must not trigger
   // a server navigation; ?q= is only a URL-level bookmark.
- 
+
 
   // Sort
   const sort = searchParams.sort ?? "name_asc";

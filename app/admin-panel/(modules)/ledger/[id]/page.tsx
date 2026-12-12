@@ -18,11 +18,12 @@ const cap = (s: string | null) => s?.replace(/_/g, " ") ?? null;
 const personName = (p: { first_name: string | null; last_name: string | null }) =>
   [p.first_name, p.last_name].filter(Boolean).join(" ") || "Unknown";
 
-export default async function LedgerDetailPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default async function LedgerDetailPage(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+) {
+  const params = await props.params;
   const { supabase } = await requireRole("supervisor");
 
   const { data: entry } = await supabase.from("ledger").select("*").eq("id", params.id).single();
